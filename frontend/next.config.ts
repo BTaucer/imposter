@@ -2,7 +2,7 @@ import type { NextConfig } from "next"
 
 // Django is served under /api of this same address, so the browser sees one origin: no CORS,
 // no cross-site cookies, no API address baked into the page. The default is the
-// network alias from docker-compose.yml.
+// service name in docker-compose.yml.
 const BACKEND_URL = process.env.BACKEND_URL || "http://imposter-backend:8000"
 
 const nextConfig: NextConfig = {

@@ -1,0 +1,26 @@
+# Only for a computer: adds a database to docker-compose.yml. COMPOSE_FILE in the env file
+# turns it on (see .env.example). In production the database is its own Dokploy service.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: imposter
+      POSTGRES_DB: imposter
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in the env file}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U imposter -d imposter"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  imposter-backend:
+    networks: !override [default]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

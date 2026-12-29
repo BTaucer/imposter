@@ -11,7 +11,7 @@ RUN uv sync --frozen --no-dev
 
 COPY . .
 # Settings need these to import; set on this command only, they are not kept in the image.
-RUN SECRET_KEY=build POSTGRES_PASSWORD=build python manage.py collectstatic --noinput
+RUN SECRET_KEY=build DATABASE_URL=postgresql://build python manage.py collectstatic --noinput
 
 RUN useradd --create-home --uid 1000 appuser
 USER appuser

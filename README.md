@@ -88,7 +88,7 @@ command below. A deactivated account cannot sign in.
 with their hints; what players thought of them (word feedback) is listed there too. To make the first admin, they sign in to the game once, then:
 
 ```sh
-docker compose exec backend python manage.py users_make_admin someone@gmail.com
+docker compose exec imposter-backend python manage.py users_make_admin someone@gmail.com
 ```
 
 A word can have several hints, and every impostor in a round gets a different one (they
@@ -107,10 +107,12 @@ A new icon is one line in `backend/apps/categories/models/category.py` and one i
 
 ## Production
 
-Runs on Dokploy as a Compose service, from the same `docker-compose.yml`.
+Runs on Dokploy as a Compose service from `docker-compose.yml`, with a separate Dokploy
+Postgres database. `docker-compose.local.yml` is not used there.
 
 1. **Environment**: `APP_URL=https://your-domain` (also turns on secure cookies), new
-   `SECRET_KEY` and `POSTGRES_PASSWORD`, the Google id and secret. No `FRONTEND_PORT`.
+   `SECRET_KEY`, `DATABASE_URL` (the database's internal connection URL), the Google id and
+   secret. No `COMPOSE_FILE`, `POSTGRES_PASSWORD` or `FRONTEND_PORT`.
 2. **Domains**: your domain, service `frontend`, port 3000, HTTPS on. That is the only
    public service: it serves the pages and passes `/api/*` to Django.
 3. In Google, add `https://your-domain/api/auth/google/callback` as a redirect URI.
@@ -141,6 +143,6 @@ cd frontend && pnpm install && pnpm test && pnpm typecheck
 
 docker run -d --rm --name imposter-test-db -p 127.0.0.1:55432:5432 \
   -e POSTGRES_USER=imposter -e POSTGRES_PASSWORD=test postgres:17-alpine
-cd backend && SECRET_KEY=test POSTGRES_PASSWORD=test POSTGRES_PORT=55432 uv run pytest
+cd backend && SECRET_KEY=test DATABASE_URL=postgresql://imposter:test@localhost:55432/imposter uv run pytest
 docker stop imposter-test-db
 ```
