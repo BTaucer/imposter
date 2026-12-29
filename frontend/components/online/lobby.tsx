@@ -8,7 +8,7 @@ import { CategoryPicker, ImposterSettings } from "@/components/settings"
 import type { Category } from "@/lib/api"
 import { MAX_PLAYERS, MIN_PLAYERS, maxImposters, selectedCategories, toggled } from "@/lib/game"
 import type { Member, Room, RoomClient, Settings } from "@/lib/room"
-import { ShareCode } from "./share"
+import { ShareLink } from "./share"
 import { Tap } from "./tap"
 
 type Props = {
@@ -79,7 +79,7 @@ export function Lobby({ room, client, busy, categories, categoriesFailed, onLoad
             <div className="blk invite">
               <h2>Kod sobe</h2>
               <p className="d code">{room.code}</p>
-              <ShareCode code={room.code} />
+              <ShareLink code={room.code} />
             </div>
             <div className="blk">
               <h2>{`U sobi: ${members.length}`}</h2>

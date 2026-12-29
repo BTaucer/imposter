@@ -11,6 +11,7 @@ export function Icon({ children, size = 26 }: { children: ReactNode; size?: numb
 export const CLOSE = <path d="M6 6l12 12M18 6L6 18" />
 export const LOCK = <><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>
 export const CHECK = <path d="M5 13l4.5 4.5L19 7" />
+export const COPY = <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15a1 1 0 0 1-1-1V6a2 2 0 0 1 2-2h8a1 1 0 0 1 1 1" /></>
 export const BACK = <path d="M15 5l-7 7 7 7" />
 export const UP = <path d="M5 15l7-7 7 7" />
 export const PERSON = <><circle cx="12" cy="8" r="4" /><path d="M4.500 20.500c1-4 4-6 7.500-6s6.500 2 7.500 6" /></>

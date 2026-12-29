@@ -38,8 +38,8 @@ Losing the network does not interrupt a round; drawing the next word needs the s
 
 ## Online play
 
-Every player uses their own phone and account. One opens a room, the others enter its
-4-digit code and the host lets them in. The server deals the roles, takes the secret votes
+Every player uses their own phone and account. One opens a room, the others open its
+invitation link or enter its 4-digit code, and the host lets them in. The server deals the roles, takes the secret votes
 and keeps the points; each phone is sent only what its player may see. The flow and the API
 are in [docs/online.md](docs/online.md) (in Croatian).
 

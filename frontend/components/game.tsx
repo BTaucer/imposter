@@ -363,6 +363,7 @@ export function Game() {
       {signIn && !loginProblem && !signedIn && (
         <SignInModal
           unreachable={auth === "unreachable"}
+          invited={recall("imposter-invite") !== null}
           onRetry={() => signIn.retry?.()}
           onClose={() => {
             remember("imposter-invite", null)

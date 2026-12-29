@@ -23,10 +23,14 @@ function GoogleButton() {
 }
 
 /** Asks for signing in, or says that the server cannot be asked who is signed in. */
-export function SignInModal({ unreachable, onRetry, onClose }: { unreachable: boolean; onRetry: () => void; onClose: () => void }) {
+export function SignInModal({ unreachable, invited, onRetry, onClose }: { unreachable: boolean; invited: boolean; onRetry: () => void; onClose: () => void }) {
   return (
     <Modal title={unreachable ? "Nema veze s poslužiteljem." : "Prijavi se"} onClose={onClose}>
-      <p>{unreachable ? "Provjeri internet i pokušaj ponovno." : "Za igru je potrebna prijava. Prijavljuje se samo vlasnik mobitela."}</p>
+      <p>
+        {unreachable ? "Provjeri internet i pokušaj ponovno."
+          : invited ? "Imaš pozivnicu za sobu. Nakon prijave domaćin te prima u igru."
+            : "Za igru je potrebna prijava. Prijavljuje se samo vlasnik mobitela."}
+      </p>
       {unreachable ? <button className="btn" onClick={onRetry}>Pokušaj ponovno</button> : <GoogleButton />}
       <button className="txt" onClick={onClose}>Zatvori</button>
     </Modal>

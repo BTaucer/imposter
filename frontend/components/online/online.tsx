@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { CLOSE, Icon } from "@/components/icons"
 import { Modal } from "@/components/modal"
 import { type Category, api } from "@/lib/api"
-import { remember } from "@/lib/online-memory"
-import { type Room, type RoomClient, createRoomClient } from "@/lib/room"
+import { recall, remember } from "@/lib/online-memory"
+import { type Room, type RoomClient, createRoomClient, firstName } from "@/lib/room"
 import { useWakeLock } from "@/lib/wake-lock"
 import { Entry, Waiting } from "./entry"
 import { Lobby } from "./lobby"
@@ -80,6 +80,12 @@ function leaveWarning(room: Room): string {
 export function OnlineGame({ accountName, categories, categoriesFailed, onLoadCategories, onForbidden, onClose }: Props) {
   const { client, room, offline, busy, error, skew, ended } = useRoomClient(onForbidden)
   const [leaving, setLeaving] = useState(false)
+  /** The invitation this screen was opened with, until it has been used, once. */
+  const [invitation, setInvitation] = useState(() => {
+    const code = recall("imposter-invite")
+    const name = (recall("imposter-name") ?? firstName(accountName)).trim()
+    return code && name ? { code, name } : null
+  })
 
   useEffect(() => {
     if (room === undefined) return
@@ -87,6 +93,23 @@ export function OnlineGame({ accountName, categories, categoriesFailed, onLoadCa
     if (room) remember("imposter-invite", null)
     else setLeaving(false)
   }, [room])
+
+  // Someone invited has already chosen the room by opening the link, so they ask to enter at once.
+  const joining = useRef<Promise<boolean> | null>(null)
+  useEffect(() => {
+    if (!invitation || room === undefined) return
+    if (joining.current) return
+    if (room?.code === invitation.code) return setInvitation(null)
+    // From another room too: the server moves a waiting request, and tells a member to leave first.
+    joining.current = client.send("join/", invitation)
+    void joining.current.then(() => setInvitation(null))
+  }, [room, invitation])
+
+  const back = () => {
+    onClose()
+    // Gone before the request got through: take it back, or the host could let in nobody.
+    if (invitation) void joining.current?.then((ok) => ok && client.send("current/leave/"))
+  }
 
   const round = room?.round ?? null
   useWakeLock(!!round && round.phase !== "board")
@@ -100,11 +123,11 @@ export function OnlineGame({ accountName, categories, categoriesFailed, onLoadCa
     if (!room) {
       return (
         <Entry
-          loading={room === undefined}
+          loading={room === undefined || invitation !== null}
           ended={ended}
           accountName={accountName}
           busy={busy}
-          onBack={onClose}
+          onBack={back}
           onCreate={(name) => void client.send("", { name })}
           onJoin={(code, name) => void client.send("join/", { code, name })}
         />

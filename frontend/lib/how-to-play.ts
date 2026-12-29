@@ -15,7 +15,7 @@ export const STEPS: { title: string; text: string }[] = [
 export const QUESTIONS: { question: string; answer: string }[] = [
   { question: "Koliko igrača treba za Imposter?", answer: "Najmanje 3, a najviše 12. S više igrača može biti i više uljeza." },
   { question: "Može li se igrati na jednom mobitelu?", answer: "Da. Mobitel ide ukrug oko stola i svatko nasamo pogleda svoju ulogu. Prijavljuje se samo vlasnik mobitela." },
-  { question: "Kako se igra online?", answer: "Jedan igrač otvori sobu, a ostali na svojim mobitelima upišu njezin kod od 4 znamenke. Razgovarate uživo ili preko poziva, a igra dijeli uloge, broji glasove i vodi bodove." },
+  { question: "Kako se igra online?", answer: "Jedan igrač otvori sobu, pošalje ostalima link ili im kaže kod od 4 znamenke, a oni uđu na svojim mobitelima. Razgovarate uživo ili preko poziva, a igra dijeli uloge, broji glasove i vodi bodove." },
   { question: "Je li igra besplatna?", answer: "Da. Za igranje je potrebna samo prijava Google računom." },
   { question: "Treba li instalirati aplikaciju?", answer: "Ne. Igra radi u pregledniku na mobitelu, tabletu i računalu." },
   { question: "Tko je uljez, a tko imposter?", answer: "To je ista uloga. Imposter je engleski naziv za uljeza ili varalicu: igrača koji ne zna tajnu riječ." },

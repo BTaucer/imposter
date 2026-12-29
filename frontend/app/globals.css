@@ -5,15 +5,20 @@
   --w: 520px;
   color-scheme: light dark;
   --bg: light-dark(#ffa9c9,#33091f);
+  /* The red of the room turns to plum on the way down, to meet the violet of the table. */
+  --bg-2: light-dark(#e6a2ea,#35104f);
   --ink: light-dark(#3a0820,#ffe6ef);
   --card: light-dark(#fff,#521735);
   --soft: light-dark(#ffcadf,#6b2147);
   --mute: light-dark(#7a2f50,#f0afc8);
-  /* The accent shades from violet to magenta; white text is readable on both. */
+  /* The accent shades from violet to raspberry, the red of the room; white text is readable on both. */
   --accent: #7a35c2;
-  --accent-2: #b92f82;
+  --accent-2: #bd2a5e;
   --deep: #57208f;
   --shade: linear-gradient(160deg,var(--accent),var(--accent-2));
+  /* Buttons and whatever is switched on; the gradient is for large surfaces only. */
+  --red: #d81f2f;
+  --red-deep: #a80f22;
   --on: #fff;
   --dark: #3a0820;
   --t: env(safe-area-inset-top,0px);
@@ -38,7 +43,7 @@ body {
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: linear-gradient(var(--bg) 20%,var(--bg-2)) var(--bg);
   color: var(--ink);
   font: 500 16px/1.45 var(--font-text),system-ui,sans-serif;
   overflow: hidden;
@@ -98,17 +103,17 @@ button {
   min-height: 60px;
   padding: 10px 20px;
   border-radius: 20px;
-  background: var(--shade);
+  background: var(--red);
   color: #fff;
   font: 400 23px/1.1 var(--disp);
-  box-shadow: 0 5px 0 var(--deep);
+  box-shadow: 0 5px 0 var(--red-deep);
   overflow-wrap: anywhere;
   transition: transform .1s,box-shadow .1s;
 }
 
 .btn:active {
   transform: translateY(4px);
-  box-shadow: 0 1px 0 var(--deep);
+  box-shadow: 0 1px 0 var(--red-deep);
 }
 
 .btn:disabled {
@@ -440,7 +445,7 @@ button {
 }
 
 .sw[aria-checked=true] {
-  background: var(--accent);
+  background: var(--red);
 }
 
 .sw[aria-checked=true]::after {
@@ -489,7 +494,7 @@ button {
 }
 
 .cat[aria-pressed=true] {
-  background: var(--shade);
+  background: var(--red);
   color: #fff;
 }
 
@@ -511,7 +516,7 @@ button {
 
 .cat[aria-pressed=true] .st {
   background: #fff;
-  color: var(--accent);
+  color: var(--red);
 }
 
 .cat.lock {
@@ -549,7 +554,7 @@ button {
   position: absolute;
   inset: 0;
   z-index: 2;
-  background: linear-gradient(var(--bg) 35%,light-dark(#f58fc4,#561650));
+  background: linear-gradient(var(--bg) 35%,light-dark(#e493e4,#4d1662));
   box-shadow: 0 6px 24px #3a082040;
   color: var(--ink);
   touch-action: none;
@@ -738,7 +743,7 @@ button {
 }
 
 .who [aria-pressed=true] {
-  background: var(--shade);
+  background: var(--red);
   color: #fff;
 }
 
@@ -931,7 +936,7 @@ button {
 }
 
 .fb .thumbs [aria-pressed=true] {
-  background: var(--accent);
+  background: var(--red);
   color: #fff;
 }
 
@@ -1494,7 +1499,7 @@ a.txt {
 }
 
 .ask button.yes,.people .asking button.yes {
-  background: var(--accent);
+  background: var(--red);
   color: #fff;
 }
 
@@ -1578,6 +1583,19 @@ a.txt {
   margin: 4px 0 12px;
   font-variant-numeric: tabular-nums;
   user-select: all;
+}
+
+.share {
+  display: flex;
+  gap: 12px;
+}
+
+.btn.copy {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 60px;
+  padding: 0;
 }
 
 .share-note {

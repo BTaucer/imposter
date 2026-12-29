@@ -19,7 +19,7 @@ type Props = {
 
 export function Entry({ loading, ended, accountName, busy, onBack, onCreate, onJoin }: Props) {
   const [name, setName] = useState(() => recall("imposter-name") ?? firstName(accountName))
-  // From an invitation link; joining still takes a tap.
+  // From an invitation link; stays filled in if joining by itself did not work.
   const [code, setCode] = useState(() => recall("imposter-invite") ?? "")
   const named = name.trim()
 

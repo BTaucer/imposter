@@ -6,7 +6,9 @@ igra vodi uloge, glasanje i bodove. Pravila i bodovi su isti kao na jednom mobit
 ## Tijek
 
 1. **Ulaz.** "Online" otvara ekran s poljem za 4-znamenkasti kod i gumbom "Nova soba". Tko stvori sobu, domaćin je.
-2. **Zahtjev.** Tko upiše kod, čeka. Domaćin ga prihvati ili odbije. Do tada vidi samo ime domaćina.
+   "Pošalji link" otvara dijeljenje (WhatsApp i slično; gdje ga nema, WhatsApp), a ikona lijevo samo kopira link
+   `/?room=<kod>`. Tko ga otvori, prijavi se ako treba i zahtjev se šalje sam, pod zadnjim imenom ili imenom s računa.
+2. **Zahtjev.** Tko upiše kod ili otvori link, čeka. Domaćin ga prihvati ili odbije. Do tada vidi samo ime domaćina.
 3. **Čekaonica.** Domaćin bira broj uljeza, hint i kategorije (prema svojoj ulozi i dnevnom limitu) i pokreće igru.
    Treba 3 do 12 igrača.
 4. **Uloge.** Svatko vidi samo svoju. Kad svi potvrde, počinje rasprava. Domaćin može nastaviti i bez čekanja.
