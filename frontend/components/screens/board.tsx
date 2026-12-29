@@ -76,35 +76,44 @@ export function RoundReport({ players, imposters, ballots, guessed }: ReportProp
           ))}
         </ul>
       </div>
-      <details className="blk votes">
-        <summary>Tko je za koga glasao</summary>
-        {ballots.map((ballot, k) => (
-          <div key={k}>
-            <h3>{`${k + 1}. glasanje · ispada ${name(ballot.out)}`}</h3>
-            <ul>
-              {ballot.votes.map((v) => (
-                <li key={v.voter}>
-                  <b>{name(v.voter)}</b>
-                  {` → ${name(v.target)}`}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </details>
+      <VotesReport players={players} ballots={ballots} />
     </>
+  )
+}
+
+/** Every vote of the round, ballot by ballot. */
+export function VotesReport({ players, ballots }: Pick<ReportProps, "players" | "ballots">) {
+  const name = (seat: number) => players[seat].name
+  return (
+    <details className="blk votes">
+      <summary>Tko je za koga glasao</summary>
+      {ballots.map((ballot, k) => (
+        <div key={k}>
+          <h3>{`${k + 1}. glasanje · ispada ${name(ballot.out)}`}</h3>
+          <ul>
+            {ballot.votes.map((v) => (
+              <li key={v.voter}>
+                <b>{name(v.voter)}</b>
+                {` → ${name(v.target)}`}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </details>
   )
 }
 
 type BoardProps = { game: Game; round: Round; dispatch: Dispatch<Action>; error: string; busy: boolean; onNextRound: () => void; onFinish: () => void }
 
 export function BoardScreen({ game, round, dispatch, error, busy, onNextRound, onFinish }: BoardProps) {
+  const players = game.players.map((p, i) => ({ name: playerName(game.players, i), color: p.color }))
   return (
     <section className="s">
       <div className="bhead accent">
         <div className="w">
           <div className="crew">{round.imposters.map((i) => <Pawn key={i} color={game.players[i].color} mask />)}</div>
-          <h1>{round.winner === "civilians" ? "Civili pobjeđuju" : round.imposters.length === 1 ? "Uljez pobjeđuje" : "Uljezi pobjeđuju"}</h1>
+          <h1>{round.skipped ? "Runda je preskočena" : round.winner === "civilians" ? "Civili pobjeđuju" : round.imposters.length === 1 ? "Uljez pobjeđuje" : "Uljezi pobjeđuju"}</h1>
           <p>{`Riječ je bila: ${round.word.text}`}</p>
           <p>{`${round.imposters.length === 1 ? "Uljez" : "Uljezi"}: ${round.imposters.map((i) => playerName(game.players, i)).join(", ")}`}</p>
         </div>
@@ -120,12 +129,11 @@ export function BoardScreen({ game, round, dispatch, error, busy, onNextRound, o
               onChange={(feedback) => dispatch({ type: "feedback", roundId: round.word.round_id, feedback })}
             />
           )}
-          <RoundReport
-            players={game.players.map((p, i) => ({ name: playerName(game.players, i), color: p.color }))}
-            imposters={round.imposters}
-            ballots={round.ballots}
-            guessed={round.guessed}
-          />
+          {!round.skipped ? (
+            <RoundReport players={players} imposters={round.imposters} ballots={round.ballots} guessed={round.guessed} />
+          ) : (
+            round.ballots.length > 0 && <VotesReport players={players} ballots={round.ballots} />
+          )}
           <Leaderboard rows={rowsOf(game, round)} />
           <RulesButton />
         </div>

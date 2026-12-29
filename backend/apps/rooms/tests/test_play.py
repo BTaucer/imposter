@@ -6,6 +6,8 @@ from typing import Any
 import pytest
 
 from apps.categories.models import Category, WordDraw
+from apps.categories.services import word_draw
+from apps.categories.tests.helpers import make_word
 from apps.games.models import Ballot, Game, GamePlayer, Round, RoundPlayer, Vote
 from apps.rooms.services import play
 from apps.rooms.tests.helpers import HINTS, WORD, Phone, Table
@@ -56,7 +58,8 @@ def test_one_impostor_is_caught_and_guesses(table: Table, imposters: list[int]) 
     game = Game.objects.get()
     assert (game.mode, game.owner, game.imposter_count, game.hints_on) == ("online", table.host.user, 1, True)
     assert [p.user for p in game.players.order_by("seat")] == [phone.user for phone in table.phones]
-    assert WordDraw.objects.get().user == table.host.user
+    draws = WordDraw.objects.order_by("user__google_id")
+    assert [(draw.user, draw.own) for draw in draws] == [(p.user, p is table.host) for p in table.phones]
 
     table.ready()
     assert table.round()["phase"] == "discuss"
@@ -237,6 +240,7 @@ def test_who_may_do_what(table: Table, category: Category) -> None:
         ("members", {"member": 1, "action": "remove"}),
         ("discuss", {"round": str(uuid.uuid4()), "ballot": 1}),
         ("voting", {"round": str(uuid.uuid4()), "ballot": 1}),
+        ("skip", {"round": str(uuid.uuid4()), "ballot": 1}),
         ("finish", {"game": str(uuid.uuid4())}),
     ]:
         assert other.refused(path, body) == "To može samo domaćin."
@@ -278,3 +282,44 @@ def test_a_game_has_at_most_twelve_seats(table: Table) -> None:
     state = table.host.do("finish", {"game": str(Game.objects.get().key)})
     assert state["last_game"] is None  # nothing was ever stored
     assert len(table.start()["game"]["players"]) == 11
+
+
+def _word_of_next_round(table: Table) -> str:
+    table.start(None if table.room().live is None else table.key())
+    return table.room().live["word"]
+
+
+def test_word_that_any_player_has_had_comes_last(table: Table, category: Category) -> None:
+    make_word(category, "Nova")
+    old = category.words.get(text=WORD)
+    WordDraw.objects.create(user=table.phones[3].user, word=old)
+    assert _word_of_next_round(table) == "Nova"
+
+
+def test_word_is_not_repeated_when_another_player_hosts(table: Table, category: Category) -> None:
+    make_word(category, "Nova")
+    first = _word_of_next_round(table)
+    for phone in table.phones:
+        phone.post("leave")
+
+    again = Table([table.phones[1]], table.phones[1].do(body={"name": "p1"})["code"])
+    again.settings(category)
+    for phone in (table.phones[2], Phone("new"), Phone("newer")):
+        again.seat(phone)
+    assert _word_of_next_round(again) != first
+
+
+def test_round_counts_only_against_the_hosts_limit(table: Table, category: Category) -> None:
+    Category.objects.filter(pk=category.pk).update(daily_limit=1)
+    table.start()
+    words_left = [
+        next(c["words_left"] for c in phone.client.get("/api/categories/").json() if c["id"] == category.pk)
+        for phone in table.phones
+    ]
+    assert words_left == [0, 1, 1, 1, 1]
+
+
+def test_players_limits_do_not_stop_the_host(table: Table, category: Category) -> None:
+    Category.objects.filter(pk=category.pk).update(daily_limit=1)
+    word_draw(user=table.phones[1].user, category_ids=[category.pk])
+    assert table.start()["round"]["phase"] == "roles"

@@ -25,7 +25,9 @@ export type RoomRound = {
   last_ballot: { out: number; was_imposter: boolean; counts: { seat: number; votes: number }[]; tied: number[] } | null
   judge: number | null
   result: {
-    winner: Winner
+    /** The host skipped the round: no winner and no points. */
+    skipped: boolean
+    winner: Winner | null
     word: { id: number; text: string }
     hints: string[]
     imposters: number[]
@@ -53,7 +55,7 @@ export type Room = {
 export type Command =
   | ""
   | "join/"
-  | `current/${"leave" | "members" | "settings" | "start" | "ready" | "discuss" | "voting" | "vote" | "guess" | "finish" | "claim"}/`
+  | `current/${"leave" | "members" | "settings" | "start" | "ready" | "discuss" | "voting" | "skip" | "vote" | "guess" | "finish" | "claim"}/`
 
 export type Snapshot = {
   /** `undefined` until the server has said, `null` when in no room. */
@@ -217,6 +219,15 @@ export type RoomClient = ReturnType<typeof createRoomClient>
 export function discussionMs(round: Pick<RoomRound, "discussion_ms" | "discussion_since">, now: number, skew: number): number {
   const since = round.discussion_since
   return round.discussion_ms + (since ? Math.max(0, now + skew - Date.parse(since)) : 0)
+}
+
+/**
+ * Whether the last ballot's outcome is still to be shown before the next screen: the server goes
+ * straight on when a ballot ends the round. `voted` and `seen` are the rounds whose vote and outcome
+ * this phone has shown. A skipped round did not end by a ballot.
+ */
+export function outcomeUnseen(round: Pick<RoomRound, "key" | "last_ballot" | "result">, voted: string | null, seen: string | null): boolean {
+  return voted === round.key && seen !== round.key && !!round.last_ballot && !round.result?.skipped
 }
 
 /** The four digits in what was typed or pasted; leading zeros stay. */

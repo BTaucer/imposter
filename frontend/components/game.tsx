@@ -327,7 +327,8 @@ export function Game() {
                 onNextRound={() => startRound(false)}
                 onFinish={() => {
                   finishGame()
-                  dispatch({ type: "show", screen: "final" })
+                  // With every round skipped there is no standing to show.
+                  dispatch(game.rounds ? { type: "show", screen: "final" } : { type: "reset" })
                 }}
               />
             )

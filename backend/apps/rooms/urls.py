@@ -13,6 +13,7 @@ urlpatterns = [
     path("current/ready/", apis.RoomReadyApi.as_view(), name="room-ready"),
     path("current/discuss/", apis.RoomDiscussApi.as_view(), name="room-discuss"),
     path("current/voting/", apis.RoomVotingApi.as_view(), name="room-voting"),
+    path("current/skip/", apis.RoomSkipApi.as_view(), name="room-skip"),
     path("current/vote/", apis.RoomVoteApi.as_view(), name="room-vote"),
     path("current/guess/", apis.RoomGuessApi.as_view(), name="room-guess"),
     path("current/finish/", apis.RoomFinishApi.as_view(), name="room-finish"),

@@ -10,7 +10,7 @@ from rest_framework.test import APIClient
 
 from apps.categories.models import Category, Word, WordDraw, WordFeedback
 from apps.categories.policies import CategoryPolicy
-from apps.categories.selectors import category_list_with_usage, word_draw_list
+from apps.categories.selectors import category_list_with_usage, word_draw_list, word_drawn_get
 from apps.categories.services import word_draw
 from apps.categories.tests.helpers import make_word
 from apps.core.exceptions import ApplicationError
@@ -141,6 +141,26 @@ def test_user_gets_every_word_once_before_a_repeat(categories: dict[str, Categor
     second = [word_draw(user=user, category_ids=[food]).pk for _ in range(5)]
     assert len(set(first)) == 5
     assert set(first) == set(second)
+
+
+def test_players_together_get_every_word_once_before_a_repeat(categories: dict[str, Category]) -> None:
+    ana, ivo, food = make_user("g1"), make_user("g2"), categories["food"].pk
+    seen = [word_draw(user=ana, category_ids=[food]).pk, word_draw(user=ana, category_ids=[food]).pk]
+    while len(seen) < 5:
+        seen.append(word_draw(user=ivo, category_ids=[food], others=[ana]).pk)
+    assert len(set(seen)) == 5
+    # Every word has been seen: first come those that only one of them got.
+    repeats = [word_draw(user=ivo, category_ids=[food], others=[ana]).pk for _ in range(2)]
+    assert set(repeats) == set(seen[:2])
+
+
+def test_word_drawn_by_another_player_is_not_ones_own(categories: dict[str, Category]) -> None:
+    ana, ivo, sport = make_user("g1"), make_user("g2"), categories["sport"].pk
+    word = word_draw(user=ana, category_ids=[sport], others=[ivo])
+    assert word_drawn_get(user=ana, word_id=word.pk) == word
+    assert word_drawn_get(user=ivo, word_id=word.pk) is None
+    assert access_of(signed_in(ana))["sport"] == ("open", LIMIT - 1)
+    assert access_of(signed_in(ivo))["sport"] == ("open", LIMIT)
 
 
 @pytest.mark.parametrize("names", [["magic"], ["nope"], []])

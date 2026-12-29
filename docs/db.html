@@ -353,13 +353,14 @@ button { font: inherit; color: inherit; }
       "name": "categories_worddraw",
       "label": "WordDraw",
       "group": "categories",
-      "doc": "A word a user got for a round. Counts daily limits and avoids repeats.",
+      "doc": "A word a user got for a round. Avoids repeats, and the user's own draws count for daily limits.\n\nAn online round has one row for each of its players, and only the host's is `own`.",
       "columns": [
         {"name": "id", "type": "bigint", "pk": true},
         {"name": "created_at", "type": "timestamp", "default": "now()"},
         {"name": "updated_at", "type": "timestamp", "default": "now()"},
         {"name": "user_id", "type": "bigint", "fk": {"table": "users_user", "column": "id"}},
-        {"name": "word_id", "type": "bigint", "fk": {"table": "categories_word", "column": "id"}}
+        {"name": "word_id", "type": "bigint", "fk": {"table": "categories_word", "column": "id"}},
+        {"name": "own", "type": "boolean", "default": "True", "note": "Whether the user drew it, not the host of their online round."}
       ],
       "indexes": [
         {"columns": ["user_id", "created_at"], "name": "word_draw_user_created"}

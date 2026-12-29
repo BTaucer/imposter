@@ -17,6 +17,9 @@ primjere iz [`scoring-cases.json`](scoring-cases.json). Tko mijenja pravilo, mij
 6. Ako je u rundi samo jedan uljez i uhvaćen je, naglas pogađa riječ prije nego što se otkrije.
 7. Otkrivaju se riječ, uloge, glasovi i bodovi.
 
+Runda se može preskočiti, npr. zbog loše riječi: u raspravi ili nakon glasanja koje je nije završilo, a online i
+dok se gledaju uloge (samo domaćin). Riječ i uljezi se otkriju, nitko ne dobiva bodove i runda se ne sprema.
+
 ## Bodovi
 
 | Civil (najviše 3) | |

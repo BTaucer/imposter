@@ -21,6 +21,7 @@ from apps.rooms.services import (
     room_poll,
     room_ready,
     room_settings_set,
+    room_skip,
     room_start,
     room_vote,
     room_voting_open,
@@ -160,6 +161,13 @@ class RoomVotingApi(RoomCommandApi):
 
     def perform(self, request: Request, data: dict[str, Any]) -> RoomMember:
         return room_voting_open(user=request.user, round_key=data["round"], ballot=data["ballot"])
+
+
+class RoomSkipApi(RoomCommandApi):
+    InputSerializer = BallotInputSerializer
+
+    def perform(self, request: Request, data: dict[str, Any]) -> RoomMember:
+        return room_skip(user=request.user, round_key=data["round"], ballot=data["ballot"])
 
 
 class RoomVoteApi(RoomCommandApi):

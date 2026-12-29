@@ -73,13 +73,20 @@ def room_start(*, user: User, after: uuid.UUID | None) -> RoomMember:
             return member
 
         members = list(
-            room_member_list_all().filter(room=room, status=RoomMember.Status.ACCEPTED).order_by("joined_at", "pk")
+            room_member_list_all()
+            .filter(room=room, status=RoomMember.Status.ACCEPTED)
+            .select_related("user")
+            .order_by("joined_at", "pk")
         )
         count = len(members)
         if count < MIN_PLAYERS:
             raise ApplicationError(f"Za igru treba barem {MIN_PLAYERS} igrača.")
         imposter_count = min(room.imposter_count, max_imposters(count))
-        word = word_draw(user=user, category_ids=list(room.categories.values_list("pk", flat=True)))
+        word = word_draw(
+            user=user,
+            category_ids=list(room.categories.values_list("pk", flat=True)),
+            others=[m.user for m in members if m.user_id != user.pk],
+        )
 
         if room.game_id is None:
             room.game = game_online_create(owner=user, hints_on=room.hints_on, imposter_count=imposter_count)
@@ -107,6 +114,7 @@ def room_start(*, user: User, after: uuid.UUID | None) -> RoomMember:
             "guessed": None,
             "winner": None,
             "points": None,
+            "skipped": False,
         }
         room_commit(room=room)
     return member
@@ -154,6 +162,17 @@ def room_voting_open(*, user: User, round_key: uuid.UUID, ballot: int) -> RoomMe
         if live is not None and ballot == rounds.ballot_number(live):
             _discussion_stop(live)
             live["phase"] = rounds.VOTE
+            room_commit(room=room)
+    return member
+
+
+def room_skip(*, user: User, round_key: uuid.UUID, ballot: int) -> RoomMember:
+    """End the round without a winner, for example because of a bad word. It gives no points and is not stored."""
+    with room_command(user=user, host=True) as (room, member):
+        live = _running(room, round_key, rounds.ROLES, rounds.DISCUSS, rounds.RESULT)
+        if live is not None and ballot == rounds.ballot_number(live):
+            _discussion_stop(live)
+            live.update(phase=rounds.BOARD, skipped=True, points=[0] * len(live["players"]))
             room_commit(room=room)
     return member
 

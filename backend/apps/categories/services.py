@@ -1,4 +1,5 @@
 import secrets
+from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
@@ -15,7 +16,7 @@ from apps.categories.selectors import (
     word_feedback_list_all,
     word_get,
     word_list_all,
-    word_next_for_user,
+    word_next_for_players,
 )
 from apps.core.exceptions import ApplicationError
 from apps.games.models import Game
@@ -46,12 +47,18 @@ def _word_or_error(word: Word | None) -> Word:
 
 
 @transaction.atomic
-def word_draw(*, user: User, category_ids: list[int]) -> Word:
-    """Draw the secret word of a round. It counts against the category's daily limit."""
+def word_draw(*, user: User, category_ids: list[int], others: Sequence[User] = ()) -> Word:
+    """Draw the secret word of a round. It counts against the category's daily limit.
+
+    `others` play the round on their own accounts. The word is new to them too if there is
+    such a word, but the categories and the limit are only the drawing user's.
+    """
     user = user_lock(user=user)  # two taps at once must not both pass the limit
     category = _category_pick(user=user, category_ids=category_ids)
-    word = _word_or_error(word_next_for_user(user=user, category=category))
-    WordDraw.objects.create(user=user, word=word)
+    word = _word_or_error(word_next_for_players(players=[user, *others], category=category))
+    WordDraw.objects.bulk_create(
+        [WordDraw(user=user, word=word), *(WordDraw(user=other, word=word, own=False) for other in others)]
+    )
     return word
 
 

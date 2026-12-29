@@ -145,6 +145,7 @@ def _round_state(*, live: rounds.Live, user_id: int, host_id: int | None) -> dic
     result = None
     if phase == rounds.BOARD:
         result = {
+            "skipped": live.get("skipped", False),
             "winner": live["winner"],
             "word": {"id": live["word_id"], "text": live["word"]},
             "hints": [live["hints"][str(s)] for s in live["imposters"] if str(s) in live["hints"]],

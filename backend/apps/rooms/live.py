@@ -12,6 +12,8 @@ Players are seats: positions in `players`. It is a JSON object:
     ballots                          [{"votes": [{"voter", "target"}], "out", "tied"}]
     discussion_ms, discussion_since  time discussed before, and since when the clock runs
     guessed, winner, points          the outcome; points by seat
+    skipped                          the host skipped the round: no winner, no points, not stored.
+                                     Missing in a round dealt before it existed
 """
 
 from collections import Counter

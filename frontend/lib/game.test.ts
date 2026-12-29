@@ -1,6 +1,6 @@
 import type { Category } from "./api"
 import { describe, expect, it } from "vitest"
-import { type Action, type Game, duplicateName, elapsedMs, initialGame, maxImposters, imposterHint, newGameKey, nextVoter, pickImposters, reducer, remainingMs, selectedCategories, shownHints } from "./game"
+import { type Action, type Game, duplicateName, elapsedMs, initialGame, maxImposters, imposterHint, isScored, newGameKey, nextVoter, pickImposters, reducer, remainingMs, selectedCategories, shownHints } from "./game"
 
 const word = { id: 1, category: 1, text: "Pizza", hints: ["okruglo"], round_id: "r1" }
 const play = (game: Game, ...actions: Action[]) => actions.reduce(reducer, game)
@@ -100,6 +100,40 @@ describe("end of a round", () => {
     expect(reducer({ ...g, key: "a" }, next(false)).key).toBe("a")
     expect(reducer({ ...g, key: "a" }, next(true, "b")).key).toBe("b")
     expect(reducer(g, { type: "reset" }).key).toBeNull()
+  })
+})
+
+describe("skipping a round", () => {
+  const skip: Action = { type: "skip", now: 5000 }
+
+  it("shows the board without points, from the discussion or between ballots", () => {
+    const discussing = play(start(5, [2]), { type: "discuss", now: 1000 })
+    for (const g of [discussing, kick(1)(discussing)]) {
+      const skipped = reducer(g, skip)
+      expect(skipped.screen).toBe("board")
+      expect(skipped.rounds).toBe(0)
+      expect(points(skipped)).toEqual([0, 0, 0, 0, 0])
+      expect(skipped.round).toMatchObject({ skipped: true, winner: null, gained: [], runningSince: null })
+      // Unscored, so it is not sent to the server.
+      expect(isScored(skipped.round!)).toBe(false)
+      expect(reducer(skipped, skip)).toBe(skipped)
+    }
+  })
+
+  it("is not possible while voting or once the round is decided", () => {
+    const voting = play(start(4, [2]), { type: "vote", now: 0 })
+    expect(reducer(voting, skip)).toBe(voting)
+    const caught = kick(2)(start(4, [2]))
+    expect(reducer(caught, skip)).toBe(caught)
+  })
+
+  it("keeps earlier points, and the next round is not skipped", () => {
+    const next: Action = { type: "startRound", word, imposters: [0], newGame: false }
+    const scored = play(kick(2)(start(4, [2])), guess(false))
+    const skipped = play(scored, next, { type: "discuss", now: 0 }, skip)
+    expect(points(skipped)).toEqual(points(scored))
+    expect(skipped.rounds).toBe(1)
+    expect(reducer(skipped, next).round?.skipped).toBeUndefined()
   })
 })
 

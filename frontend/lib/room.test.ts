@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "./api"
-import { POLL_MS, RETRY_MS, type Room, cleanCode, createRoomClient, discussionMs, firstName } from "./room"
+import { POLL_MS, RETRY_MS, type Room, cleanCode, createRoomClient, discussionMs, firstName, outcomeUnseen } from "./room"
 
 const state = (version: number, patch: Partial<Room> = {}): Room => ({
   version,
@@ -227,6 +227,20 @@ it("counts discussion time on the server's clock", () => {
   const now = Date.parse(since) - 50_000
   expect(discussionMs({ discussion_ms: 1000, discussion_since: since }, now, 60_000)).toBe(11_000)
   expect(discussionMs({ discussion_ms: 1000, discussion_since: null }, now, 60_000)).toBe(1000)
+})
+
+it("shows the outcome of the last ballot once, and not after a skipped round", () => {
+  const last_ballot = { out: 1, was_imposter: false, counts: [], tied: [] }
+  const result = {
+    skipped: false, winner: "imposters" as const, word: { id: 1, text: "Pizza" }, hints: [], imposters: [0],
+    guessed: null, points: [0, 0, 0], ballots: [],
+  }
+  expect(outcomeUnseen({ key: "a", last_ballot, result }, "a", null)).toBe(true)
+  expect(outcomeUnseen({ key: "a", last_ballot, result: null }, "a", null)).toBe(true)
+  expect(outcomeUnseen({ key: "a", last_ballot, result }, "a", "a")).toBe(false)
+  expect(outcomeUnseen({ key: "a", last_ballot, result }, null, null)).toBe(false)
+  expect(outcomeUnseen({ key: "a", last_ballot: null, result }, "a", null)).toBe(false)
+  expect(outcomeUnseen({ key: "a", last_ballot, result: { ...result, skipped: true, winner: null } }, "a", null)).toBe(false)
 })
 
 it("picks the code out of what was typed or pasted", () => {

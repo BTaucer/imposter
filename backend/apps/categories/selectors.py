@@ -1,3 +1,5 @@
+from collections.abc import Iterable
+
 from django.db.models import Count, Exists, IntegerField, OuterRef, Prefetch, QuerySet, Subquery
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
@@ -72,8 +74,8 @@ def word_get(*, word_id: int) -> Word:
 
 
 def word_drawn_get(*, user: User, word_id: int) -> Word | None:
-    """The word, if the user has ever drawn it; None otherwise."""
-    drawn = word_draw_list(user=user).filter(word=OuterRef("pk"))
+    """The word, if the user has ever drawn it themselves; None otherwise."""
+    drawn = word_draw_list(user=user).own().filter(word=OuterRef("pk"))
     return word_list_all().filter(Exists(drawn), pk=word_id).first()
 
 
@@ -87,11 +89,16 @@ def word_feedback_list_all_with_hints() -> QuerySet[WordFeedback]:
     return word_feedback_list_all().prefetch_related(_initial_hints("word__hints", "pk"))
 
 
+def word_draw_list_all() -> WordDrawQuerySet:
+    """Everybody's draws. For drawing a word that several players share."""
+    return WordDraw.objects.all()
+
+
 def word_draw_list(*, user: User | None) -> WordDrawQuerySet:
-    """The user's own draws."""
+    """The words the user got, also in online rounds of other hosts; `own()` leaves those out."""
     if user is None or not user.is_authenticated:
         return WordDraw.objects.none()
-    return WordDraw.objects.filter(user=user)
+    return word_draw_list_all().filter(user=user)
 
 
 def _count_per(rows: QuerySet, field: str) -> Coalesce:
@@ -105,7 +112,7 @@ def category_list_with_usage(*, user: User | None) -> CategoryQuerySet:
     One without words, such as a category staff has just added, is left out.
     """
     midnight = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
-    draws_today = word_draw_list(user=user).since(midnight)
+    draws_today = word_draw_list(user=user).own().since(midnight)
     return (
         category_list(user=user)
         .filter(Exists(word_list_all().playable().filter(category=OuterRef("pk"))))
@@ -114,12 +121,12 @@ def category_list_with_usage(*, user: User | None) -> CategoryQuerySet:
     )
 
 
-def word_next_for_user(*, user: User, category: Category) -> Word | None:
-    """A random playable word among those the user got least often, so none repeats too early.
+def word_next_for_players(*, players: Iterable[User], category: Category) -> Word | None:
+    """A random playable word among those the players together got least often, so none repeats too early.
 
     Its `initial_hints` come in a random order.
     """
-    times_drawn = _count_per(word_draw_list(user=user), "word")
+    times_drawn = _count_per(word_draw_list_all().filter(user__in=players), "word")
     return (
         word_list_all()
         .playable()

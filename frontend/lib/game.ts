@@ -29,6 +29,8 @@ export type Round = {
   guessed: boolean | null
   /** This round's points by seat; empty until the round is scored. */
   gained: number[]
+  /** The group skipped the round: no winner, no points, and it is not sent to the server. */
+  skipped?: boolean
   feedback?: Feedback
 }
 
@@ -81,6 +83,7 @@ export type Action =
   /** The group's choice among the tied players. */
   | { type: "eject"; seat: number }
   | { type: "guess"; guessed: boolean }
+  | { type: "skip"; now: number }
   | { type: "feedback"; roundId: string; feedback: Feedback }
   | { type: "reset" }
 
@@ -301,6 +304,9 @@ export function reducer(game: Game, action: Action): Game {
       if (!round || isScored(round) || !canGuess(players.length, round.imposters, round.ballots)) return game
       return score(game, { ...round, guessed: action.guessed }, "board")
     }
+    case "skip":
+      if (!round || round.winner || !["discuss", "result"].includes(game.screen)) return game
+      return withRound(game, { ...stopped(round, action.now), skipped: true }, "board")
     case "feedback":
       // An answer can arrive after the next round has started.
       return round?.word.round_id === action.roundId ? withRound(game, { feedback: action.feedback }) : game

@@ -8,7 +8,7 @@ from django.test import Client
 from rest_framework.test import APIClient
 
 from apps.categories.models import Category, Hint, Word, WordFeedback
-from apps.categories.selectors import category_list_with_usage, word_next_for_user
+from apps.categories.selectors import category_list_with_usage, word_next_for_players
 from apps.categories.services import hint_create, hint_update, hint_use, word_draw
 from apps.categories.tests.helpers import make_word
 from apps.categories.tests.test_admin import hint_forms, make_user
@@ -70,7 +70,7 @@ def test_a_word_without_an_initial_hint_is_not_playable(
     word = make_word(category, "Kruh", hints=hints)
     word.hints.update(status=Hint.Status.SUGGESTED)
     assert not category_list_with_usage(user=admin_user).exists()
-    assert word_next_for_user(user=admin_user, category=category) is None
+    assert word_next_for_players(players=[admin_user], category=category) is None
     with pytest.raises(ApplicationError):
         word_draw(user=admin_user, category_ids=[category.pk])
 

@@ -1,5 +1,6 @@
 import { type Dispatch, type ReactNode, useEffect, useState } from "react"
 import { Pawn } from "@/components/pawn"
+import { SkipButton } from "@/components/skip"
 import { type Action, type Game, type Round, isScored, nextVoter, playerName } from "@/lib/game"
 import { plural } from "@/lib/plural"
 import { hiddenImposters, leaders, seatsIn, voteCounts } from "@/lib/scoring"
@@ -175,6 +176,7 @@ export function ResultScreen({ game, round, dispatch }: Props) {
         <>
           <button className={button} onClick={guarded(() => dispatch({ type: "vote", now: Date.now() }))}>Glasaj ponovno</button>
           <button className="txt" onClick={guarded(() => dispatch({ type: "discuss", now: Date.now() }))}>Natrag na raspravu</button>
+          <SkipButton onSkip={() => dispatch({ type: "skip", now: Date.now() })} />
         </>
       )}
     </Outcome>

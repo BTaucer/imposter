@@ -1,4 +1,5 @@
 import { type Dispatch, useEffect, useRef, useState } from "react"
+import { SkipButton } from "@/components/skip"
 import { type Action, type Game, type Round, elapsedMs, remainingMs } from "@/lib/game"
 import { useWakeLock } from "@/lib/wake-lock"
 
@@ -43,6 +44,7 @@ export function DiscussScreen({ game, round, dispatch }: { game: Game; round: Ro
       </div>
       <div className="w foot">
         <button className="btn inv" onClick={() => dispatch({ type: "vote", now: Date.now() })}>Glasaj</button>
+        <SkipButton onSkip={() => dispatch({ type: "skip", now: Date.now() })} />
       </div>
     </section>
   )

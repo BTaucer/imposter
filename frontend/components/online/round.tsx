@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from "react"
 import { CHECK, Icon } from "@/components/icons"
 import { Pawn } from "@/components/pawn"
 import { RulesButton } from "@/components/rules"
-import { Leaderboard, RoundReport } from "@/components/screens/board"
+import { Leaderboard, RoundReport, VotesReport } from "@/components/screens/board"
 import { Clock } from "@/components/screens/discuss"
 import { BallotPicker, Outcome } from "@/components/screens/vote"
 import { SecretCard } from "@/components/secret-card"
+import { SkipButton } from "@/components/skip"
 import { WordFeedback } from "@/components/word-feedback"
 import type { Feedback } from "@/lib/game"
-import { type Member, type Room, type RoomClient, type RoomRound, discussionMs } from "@/lib/room"
+import { type Member, type Room, type RoomClient, type RoomRound, discussionMs, outcomeUnseen } from "@/lib/room"
 import { RemoveModal } from "./lobby"
 import { Tap } from "./tap"
 
@@ -31,8 +32,7 @@ export function RoundScreen({ skew, ...props }: Props & { skew: number }) {
     if (round.phase === "vote") setVoted(round.key)
   }, [round.key, round.phase])
 
-  // The server goes straight on when the last ballot ends the round, so its outcome is shown here first.
-  const unseen = voted === round.key && seen !== round.key && !!round.last_ballot
+  const unseen = outcomeUnseen(round, voted, seen)
   const see = () => setSeen(round.key)
 
   // Keyed, so that every phase starts afresh: cards covered, no choice made, taps guarded.
@@ -100,7 +100,10 @@ function Roles({ room, round, client, busy }: Props) {
   const { me } = round
   const count = `Spremni: ${round.ready.length} od ${round.players.length}`
   const force = room.me.is_host && (
-    <Tap className="txt" disabled={busy} onTap={() => void client.send("current/discuss/", { round: round.key, ballot: round.ballot })}>Nastavi bez čekanja</Tap>
+    <>
+      <Tap className="txt" disabled={busy} onTap={() => void client.send("current/discuss/", { round: round.key, ballot: round.ballot })}>Nastavi bez čekanja</Tap>
+      <SkipButton busy={busy} onSkip={() => void client.send("current/skip/", { round: round.key, ballot: round.ballot })} />
+    </>
   )
   if (!me) return <Watching title="Uloge su podijeljene." note={count}>{force}</Watching>
   const ready = round.ready.includes(me.seat)
@@ -152,7 +155,10 @@ function Discuss({ room, round, client, busy, skew }: Props & { skew: number }) 
       </div>
       <div className="w foot">
         {room.me.is_host ? (
-          <Tap className="btn inv" disabled={busy} onTap={() => void client.send("current/voting/", { round: round.key, ballot: round.ballot })}>Pokreni glasanje</Tap>
+          <>
+            <Tap className="btn inv" disabled={busy} onTap={() => void client.send("current/voting/", { round: round.key, ballot: round.ballot })}>Pokreni glasanje</Tap>
+            <SkipButton busy={busy} onSkip={() => void client.send("current/skip/", { round: round.key, ballot: round.ballot })} />
+          </>
         ) : (
           waitingFor("Domaćin pokreće glasanje.")
         )}
@@ -222,6 +228,7 @@ function Result({ room, round, client, busy, onSeen }: Props & { onSeen?: () => 
         <>
           <Tap className={button} disabled={busy} onTap={() => void client.send("current/voting/", at)}>Glasaj ponovno</Tap>
           <Tap className="txt" disabled={busy} onTap={() => void client.send("current/discuss/", at)}>Natrag na raspravu</Tap>
+          <SkipButton busy={busy} onSkip={() => void client.send("current/skip/", { round: round.key, ballot: round.ballot })} />
         </>
       ) : (
         waitingFor("Domaćin bira: rasprava ili novo glasanje.")
@@ -279,7 +286,7 @@ function Board({ room, round, client, busy }: Props) {
     [round.key, !result],
   )
   if (!result || !rated) return <Watching title="Runda je gotova." note="Čekamo rezultate." />
-  const { imposters, winner, word, hints, ballots, guessed, points } = result
+  const { skipped, imposters, winner, word, hints, ballots, guessed, points } = result
   const rows = (room.game?.players ?? []).map((p) => {
     const seat = players.findIndex((s) => s.player === p.id)
     return { ...p, gained: points[seat], imposter: imposters.includes(seat) }
@@ -289,14 +296,15 @@ function Board({ room, round, client, busy }: Props) {
       <div className="bhead accent">
         <div className="w">
           <div className="crew">{imposters.map((i) => <Pawn key={i} color={players[i].color} mask />)}</div>
-          <h1>{winner === "civilians" ? "Civili pobjeđuju" : imposters.length === 1 ? "Uljez pobjeđuje" : "Uljezi pobjeđuju"}</h1>
+          <h1>{skipped ? "Runda je preskočena" : winner === "civilians" ? "Civili pobjeđuju" : imposters.length === 1 ? "Uljez pobjeđuje" : "Uljezi pobjeđuju"}</h1>
           <p>{`Riječ je bila: ${word.text}`}</p>
           <p>{`${imposters.length === 1 ? "Uljez" : "Uljezi"}: ${imposters.map((i) => players[i].name).join(", ")}`}</p>
         </div>
       </div>
       <div className="scr">
         <div className="w">
-          {me && (
+          {/* A skipped round is not stored, so the server takes one opinion on it. */}
+          {(skipped ? room.me.is_host : me) && (
             <WordFeedback
               word={rated}
               hints={hints}
@@ -307,7 +315,11 @@ function Board({ room, round, client, busy }: Props) {
               }}
             />
           )}
-          <RoundReport players={players} imposters={imposters} ballots={ballots} guessed={guessed} />
+          {!skipped ? (
+            <RoundReport players={players} imposters={imposters} ballots={ballots} guessed={guessed} />
+          ) : (
+            ballots.length > 0 && <VotesReport players={players} ballots={ballots} />
+          )}
           <Leaderboard rows={rows} />
           <RulesButton />
         </div>

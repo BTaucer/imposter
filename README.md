@@ -32,9 +32,10 @@ client (type *Web application*) in the
 redirect URI `<APP_URL>/api/auth/google/callback`, locally
 `http://localhost:3000/api/auth/google/callback`. Put its id and secret in `.env`.
 
-The server remembers which words each account has played, so they do not repeat early. A
-game in progress stays on the phone if the session ends, and continues after signing in.
-Losing the network does not interrupt a round; drawing the next word needs the server.
+The server remembers which words each account has played, so they do not repeat early. An
+online round looks at the words of all its players, whoever hosts. A game in progress stays
+on the phone if the session ends, and continues after signing in. Losing the network does not
+interrupt a round; drawing the next word needs the server.
 
 ## Online play
 
@@ -43,7 +44,7 @@ invitation link or enter its 4-digit code, and the host lets them in. The server
 and keeps the points; each phone is sent only what its player may see. The flow and the API
 are in [docs/online.md](docs/online.md) (in Croatian).
 
-Finished rounds are stored as described below; a cancelled one is not. Admins see the rooms,
+Finished rounds are stored as described below; a cancelled one, or one the host skipped, is not. Admins see the rooms,
 without words or roles, at `/api/admin/` under Rooms. Room requests are limited per user;
 the counts are kept in the database, so all server processes share them.
 

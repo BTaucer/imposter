@@ -10,7 +10,8 @@ igra vodi uloge, glasanje i bodove. Pravila i bodovi su isti kao na jednom mobit
    `/?room=<kod>`. Tko ga otvori, prijavi se ako treba i zahtjev se šalje sam, pod zadnjim imenom ili imenom s računa.
 2. **Zahtjev.** Tko upiše kod ili otvori link, čeka. Domaćin ga prihvati ili odbije. Do tada vidi samo ime domaćina.
 3. **Čekaonica.** Domaćin bira broj uljeza, hint i kategorije (prema svojoj ulozi i dnevnom limitu) i pokreće igru.
-   Treba 3 do 12 igrača.
+   Treba 3 do 12 igrača. Riječ se bira među onima koje su igrači runde zajedno dobili najmanje puta, pa se ne
+   ponavlja ni kad se domaćin promijeni. Dnevni limit troši samo domaćin.
 4. **Uloge.** Svatko vidi samo svoju. Kad svi potvrde, počinje rasprava. Domaćin može nastaviti i bez čekanja.
 5. **Rasprava**, dok domaćin ne pokrene glasanje. Svoju ulogu igrač može ponovno pogledati.
 6. **Tajno glasanje.** Vidi se tko je glasao, ne i za koga. Kod izjednačenja odlučuje slučaj, jer bi
@@ -18,6 +19,10 @@ igra vodi uloge, glasanje i bodove. Pravila i bodovi su isti kao na jednom mobit
 7. **Ishod glasanja**, pa opet rasprava ili kraj runde. Jedini uljez, kad je uhvaćen, naglas pogađa riječ, a
    presudu upiše domaćin; ako je on uljez, prvi drugi igrač po redu.
 8. **Rezultati**, ocjena riječi (svatko svoju), pa sljedeća runda ili kraj igre i povratak u čekaonicu.
+
+**Preskakanje.** Domaćin može preskočiti rundu, npr. zbog loše riječi: dok se gledaju uloge, u raspravi ili nakon
+ishoda glasanja, ali ne dok glasanje traje. Svi tada vide riječ i uljeze, nitko ne dobiva bodove, runda se ne sprema
+i ne broji, a riječ može ocijeniti samo domaćin. Slijedi sljedeća runda ili kraj igre.
 
 **Izlazak.** Ako netko ode ili ga domaćin ukloni usred runde, runda se poništava bez bodova, a igra ide dalje s
 ostalima. Bodovi mu ostaju u poretku. Tko je primljen usred igre, igra od sljedeće runde. Kad domaćin ode, soba
@@ -44,6 +49,7 @@ svakih 1,5 s dok je stranica vidljiva. Svaki `POST` osim `leave` vraća novo sta
 | `POST /api/rooms/current/ready/` | igrač | `{"round"}` |
 | `POST /api/rooms/current/discuss/` | domaćin | `{"round", "ballot"}`: iz uloga ili ishoda u raspravu |
 | `POST /api/rooms/current/voting/` | domaćin | `{"round", "ballot"}`: iz rasprave ili ishoda u glasanje |
+| `POST /api/rooms/current/skip/` | domaćin | `{"round", "ballot"}`: iz uloga, rasprave ili ishoda na rezultate, bez bodova |
 | `POST /api/rooms/current/vote/` | igrač u igri | `{"round", "ballot", "target"}` |
 | `POST /api/rooms/current/guess/` | `judge` | `{"round", "guessed": bool}` |
 | `POST /api/rooms/current/finish/` | domaćin | `{"game"}`: kraj igre, natrag u čekaonicu |
@@ -79,7 +85,8 @@ ponovljeni dodir ne radi ništa i vraća trenutno stanje, bez greške.
     "last_ballot": {"out": 1, "was_imposter": false, "counts": [{"seat": 1, "votes": 3}], "tied": [1, 2]} | null,
     "judge": 0 | null,
     "result": null | {                                          // tek u fazi board
-      "winner": "civilians" | "imposters", "word": {"id": 7, "text": "Pizza"}, "hints": ["okruglo"],
+      "skipped": false,                                         // true: winner je null, svi bodovi 0
+      "winner": "civilians" | "imposters" | null, "word": {"id": 7, "text": "Pizza"}, "hints": ["okruglo"],
       "imposters": [2], "guessed": null, "points": [3, 1, 0],
       "ballots": [{"votes": [{"voter": 0, "target": 2}], "out": 2}]
     }
