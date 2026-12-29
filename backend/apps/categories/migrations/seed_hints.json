@@ -1,0 +1,914 @@
+{
+ "Pizza": [
+  "kutija",
+  "dostava",
+  "trokut",
+  "peć"
+ ],
+ "Palačinka": [
+  "tanko",
+  "preokret",
+  "rolanje",
+  "nedjelja"
+ ],
+ "Sladoled": [
+  "kapanje",
+  "kugla",
+  "red",
+  "brzo"
+ ],
+ "Kava": [
+  "pauza",
+  "gorko",
+  "razgovor",
+  "pjena"
+ ],
+ "Burek": [
+  "masno",
+  "noć",
+  "slojevi",
+  "papir"
+ ],
+ "Lubenica": [
+  "teško",
+  "kora",
+  "kolovoz",
+  "kriška"
+ ],
+ "Med": [
+  "zlatno",
+  "prehlada",
+  "staklenka",
+  "šuma"
+ ],
+ "Sushi": [
+  "štapići",
+  "sirovo",
+  "more",
+  "zalogaj"
+ ],
+ "Limun": [
+  "grimasa",
+  "čaj",
+  "žuto",
+  "kora"
+ ],
+ "Kokice": [
+  "prasak",
+  "sol",
+  "mikrovalna",
+  "šuštanje"
+ ],
+ "Čokolada": [
+  "topljenje",
+  "utjeha",
+  "kockice",
+  "smeđe"
+ ],
+ "Juha": [
+  "para",
+  "nedjelja",
+  "tanjur",
+  "bolest"
+ ],
+ "Češnjak": [
+  "kuhinja",
+  "poljubac",
+  "glavica",
+  "obrana"
+ ],
+ "Špageti": [
+  "vilica",
+  "Italija",
+  "umak",
+  "uzao"
+ ],
+ "Sir": [
+  "žuto",
+  "miš",
+  "starenje",
+  "daska"
+ ],
+ "Maslina": [
+  "koštica",
+  "Mediteran",
+  "zeleno",
+  "grana"
+ ],
+ "Pingvin": [
+  "geganje",
+  "odijelo",
+  "jug",
+  "jaje"
+ ],
+ "Žirafa": [
+  "lišće",
+  "mrlje",
+  "Afrika",
+  "visina"
+ ],
+ "Dupin": [
+  "skok",
+  "val",
+  "osmijeh",
+  "društvo"
+ ],
+ "Jež": [
+  "loptica",
+  "jesen",
+  "dvorište",
+  "oprez"
+ ],
+ "Šišmiš": [
+  "naopako",
+  "špilja",
+  "krila",
+  "sluh"
+ ],
+ "Hobotnica": [
+  "tinta",
+  "salata",
+  "stijena",
+  "osam"
+ ],
+ "Magarac": [
+  "otok",
+  "teret",
+  "uši",
+  "sivo"
+ ],
+ "Sova": [
+  "noć",
+  "mudrost",
+  "grana",
+  "okretanje"
+ ],
+ "Pčela": [
+  "ubod",
+  "marljivost",
+  "pruge",
+  "kraljica"
+ ],
+ "Puž": [
+  "kiša",
+  "kućica",
+  "trag",
+  "salata"
+ ],
+ "Vuk": [
+  "mjesec",
+  "bajka",
+  "šuma",
+  "zubi"
+ ],
+ "Deva": [
+  "grba",
+  "žeđ",
+  "karavana",
+  "pljuvanje"
+ ],
+ "Papiga": [
+  "boje",
+  "kavez",
+  "ponavljanje",
+  "gusar"
+ ],
+ "Morski pas": [
+  "strah",
+  "zubi",
+  "film",
+  "krug"
+ ],
+ "Medvjed": [
+  "med",
+  "spavanje",
+  "krzno",
+  "šapa"
+ ],
+ "Klokan": [
+  "džep",
+  "Australija",
+  "rep",
+  "boks"
+ ],
+ "Plaža": [
+  "pijesak",
+  "suncobran",
+  "srpanj",
+  "opeklina"
+ ],
+ "Zračna luka": [
+  "čekanje",
+  "putovnica",
+  "zagrljaj",
+  "kašnjenje"
+ ],
+ "Knjižnica": [
+  "police",
+  "iskaznica",
+  "prašina",
+  "rok"
+ ],
+ "Bolnica": [
+  "hodnik",
+  "čekanje",
+  "miris",
+  "posjet"
+ ],
+ "Kino": [
+  "petak",
+  "redovi",
+  "platno",
+  "šapat"
+ ],
+ "Škola": [
+  "torba",
+  "odmor",
+  "klupa",
+  "rujan"
+ ],
+ "Teretana": [
+  "siječanj",
+  "ogledalo",
+  "ponavljanje",
+  "ručnik"
+ ],
+ "Zoološki vrt": [
+  "izlet",
+  "djeca",
+  "hranjenje",
+  "karta"
+ ],
+ "Muzej": [
+  "vodič",
+  "izložba",
+  "ne diraj",
+  "tišina"
+ ],
+ "Supermarket": [
+  "kolica",
+  "popis",
+  "akcija",
+  "vrećica"
+ ],
+ "Svjetionik": [
+  "samoća",
+  "stijena",
+  "oluja",
+  "spirala"
+ ],
+ "Crkva": [
+  "nedjelja",
+  "zvono",
+  "klupe",
+  "svijeće"
+ ],
+ "Hotel": [
+  "recepcija",
+  "doručak",
+  "ručnici",
+  "zvjezdice"
+ ],
+ "Otok": [
+  "bonaca",
+  "most",
+  "ljeto",
+  "osama"
+ ],
+ "Dvorac": [
+  "vitez",
+  "bal",
+  "povijest",
+  "kula"
+ ],
+ "Benzinska postaja": [
+  "kava",
+  "miris",
+  "cijena",
+  "noć"
+ ],
+ "Kišobran": [
+  "zaborav",
+  "vjetar",
+  "ručka",
+  "lokva"
+ ],
+ "Ogledalo": [
+  "odraz",
+  "jutro",
+  "sedam godina",
+  "staklo"
+ ],
+ "Četkica za zube": [
+  "jutro",
+  "čaša",
+  "pjena",
+  "tri mjeseca"
+ ],
+ "Hladnjak": [
+  "magneti",
+  "svjetlo",
+  "ponoć",
+  "zujanje"
+ ],
+ "Škare": [
+  "papir",
+  "krojač",
+  "rez",
+  "dvoje"
+ ],
+ "Jastuk": [
+  "perje",
+  "san",
+  "borba",
+  "navlaka"
+ ],
+ "Svijeća": [
+  "vosak",
+  "torta",
+  "miris",
+  "romantika"
+ ],
+ "Ključ": [
+  "džep",
+  "brava",
+  "otirač",
+  "zveckanje"
+ ],
+ "Ljestve": [
+  "praznovjerje",
+  "voćnjak",
+  "krov",
+  "korak"
+ ],
+ "Perilica rublja": [
+  "čarapa",
+  "pjena",
+  "buka",
+  "kupaonica"
+ ],
+ "Sat": [
+  "žurba",
+  "kazaljke",
+  "baterija",
+  "ruka"
+ ],
+ "Daljinski upravljač": [
+  "kauč",
+  "svađa",
+  "baterije",
+  "gubljenje"
+ ],
+ "Naočale": [
+  "magla",
+  "čitanje",
+  "okvir",
+  "futrola"
+ ],
+ "Usisavač": [
+  "subota",
+  "mačka",
+  "prašina",
+  "crijevo"
+ ],
+ "Ruksak": [
+  "planina",
+  "džepovi",
+  "teret",
+  "putovanje"
+ ],
+ "Balon": [
+  "zabava",
+  "prasak",
+  "vrpca",
+  "let"
+ ],
+ "Vatrogasac": [
+  "crijevo",
+  "mačka",
+  "crveno",
+  "hrabrost"
+ ],
+ "Zubar": [
+  "strah",
+  "svrdlo",
+  "bijelo",
+  "otvoreno"
+ ],
+ "Pilot": [
+  "oblaci",
+  "brada",
+  "karta",
+  "najava"
+ ],
+ "Kuhar": [
+  "kapa",
+  "okus",
+  "vatra",
+  "žurba"
+ ],
+ "Učitelj": [
+  "olovka",
+  "strpljenje",
+  "ocjena",
+  "praznici"
+ ],
+ "Frizer": [
+  "razgovor",
+  "škare",
+  "pod",
+  "subota"
+ ],
+ "Ribar": [
+  "zora",
+  "mreža",
+  "čizme",
+  "priče"
+ ],
+ "Policajac": [
+  "značka",
+  "brzina",
+  "plavo",
+  "pitanja"
+ ],
+ "Astronaut": [
+  "tišina",
+  "odbrojavanje",
+  "zastava",
+  "lebdenje"
+ ],
+ "Poljoprivrednik": [
+  "traktor",
+  "vrijeme",
+  "zemlja",
+  "ruke"
+ ],
+ "Fotograf": [
+  "osmijeh",
+  "vjenčanje",
+  "trenutak",
+  "leća"
+ ],
+ "Mađioničar": [
+  "zec",
+  "karte",
+  "rukav",
+  "pljesak"
+ ],
+ "Spasilac": [
+  "stolica",
+  "crveno",
+  "ljeto",
+  "pogled"
+ ],
+ "Poštar": [
+  "bicikl",
+  "torba",
+  "potpis",
+  "sandučić"
+ ],
+ "Konobar": [
+  "napojnica",
+  "narudžba",
+  "osmijeh",
+  "noge"
+ ],
+ "Klaun": [
+  "nos",
+  "cirkus",
+  "suze",
+  "strah"
+ ],
+ "Nogomet": [
+  "vikend",
+  "karton",
+  "navijači",
+  "jedanaest"
+ ],
+ "Tenis": [
+  "žuto",
+  "Wimbledon",
+  "tišina",
+  "zemlja"
+ ],
+ "Rukomet": [
+  "ljepilo",
+  "sedmerac",
+  "parket",
+  "siječanj"
+ ],
+ "Vaterpolo": [
+  "bazen",
+  "uho",
+  "Jadran",
+  "hvatanje"
+ ],
+ "Skijanje": [
+  "žičara",
+  "gips",
+  "čaj",
+  "naočale"
+ ],
+ "Šah": [
+  "tišina",
+  "sat",
+  "konj",
+  "žrtva"
+ ],
+ "Boks": [
+  "zvono",
+  "kut",
+  "udarac",
+  "krug"
+ ],
+ "Plivanje": [
+  "klor",
+  "naočale",
+  "kapica",
+  "disanje"
+ ],
+ "Biciklizam": [
+  "kaciga",
+  "uzbrdo",
+  "žuta majica",
+  "koljeno"
+ ],
+ "Kuglanje": [
+  "deset",
+  "rupe",
+  "ploča",
+  "petak"
+ ],
+ "Streličarstvo": [
+  "jabuka",
+  "luk",
+  "mir",
+  "napetost"
+ ],
+ "Maraton": [
+  "žulj",
+  "Grčka",
+  "zid",
+  "jutro"
+ ],
+ "Veslanje": [
+  "leđa",
+  "ritam",
+  "jezero",
+  "braća"
+ ],
+ "Golf": [
+  "trava",
+  "rupa",
+  "auto",
+  "tišina"
+ ],
+ "Surfanje": [
+  "val",
+  "ravnoteža",
+  "kosa",
+  "Havaji"
+ ],
+ "Stolni tenis": [
+  "podrum",
+  "Kina",
+  "loptica",
+  "odskok"
+ ],
+ "Dubrovnik": [
+  "serija",
+  "gužva",
+  "vrućina",
+  "jug"
+ ],
+ "Plitvička jezera": [
+  "slapovi",
+  "staza",
+  "izlet",
+  "drvo"
+ ],
+ "Kravata": [
+  "čvor",
+  "posao",
+  "svila",
+  "vjenčanje"
+ ],
+ "Bura": [
+  "most",
+  "sol",
+  "kosa",
+  "čišćenje"
+ ],
+ "Dalmatinac": [
+  "kapljica",
+  "crno-bijelo",
+  "sto jedan",
+  "šetnja"
+ ],
+ "Ćevapi": [
+  "lepinja",
+  "deset",
+  "dim",
+  "prsti"
+ ],
+ "Pulska Arena": [
+  "koncert",
+  "krug",
+  "Rim",
+  "film"
+ ],
+ "Licitarsko srce": [
+  "ogledalce",
+  "dar",
+  "sajam",
+  "medenjak"
+ ],
+ "Nikola Tesla": [
+  "golub",
+  "Amerika",
+  "brkovi",
+  "izum"
+ ],
+ "Pršut": [
+  "tanko",
+  "bura",
+  "noga",
+  "dinja"
+ ],
+ "Zagrebački tramvaj": [
+  "gužva",
+  "tračnice",
+  "karta",
+  "zvono"
+ ],
+ "Velebit": [
+  "vila",
+  "pjesma",
+  "medvjed",
+  "vjetar"
+ ],
+ "Lavanda": [
+  "Hvar",
+  "ormar",
+  "vrećica",
+  "miris"
+ ],
+ "Rakija": [
+  "djed",
+  "dobrodošlica",
+  "šljiva",
+  "lijek"
+ ],
+ "Peka": [
+  "strpljenje",
+  "krumpir",
+  "poklopac",
+  "obitelj"
+ ],
+ "Sinjska alka": [
+  "koplje",
+  "kolovoz",
+  "prsten",
+  "tradicija"
+ ],
+ "Wi-Fi": [
+  "kafić",
+  "lozinka",
+  "crtice",
+  "kut"
+ ],
+ "Lozinka": [
+  "zaborav",
+  "zvjezdice",
+  "osam",
+  "ključ"
+ ],
+ "Dron": [
+  "zujanje",
+  "snimka",
+  "visina",
+  "vjenčanje"
+ ],
+ "Slušalice": [
+  "uzao",
+  "tramvaj",
+  "glazba",
+  "samoća"
+ ],
+ "Tipkovnica": [
+  "mrvice",
+  "prsti",
+  "klik",
+  "ured"
+ ],
+ "Robot": [
+  "budućnost",
+  "tvornica",
+  "glas",
+  "film"
+ ],
+ "Selfie": [
+  "kut",
+  "kupaonica",
+  "putovanje",
+  "osmijeh"
+ ],
+ "Pisač": [
+  "tinta",
+  "ured",
+  "kvar",
+  "škola"
+ ],
+ "Baterija": [
+  "postotak",
+  "plus",
+  "panika",
+  "daljinski"
+ ],
+ "Emoji": [
+  "lice",
+  "poruka",
+  "srce",
+  "nesporazum"
+ ],
+ "Punjač": [
+  "posudba",
+  "noć",
+  "utičnica",
+  "zaborav"
+ ],
+ "Satelit": [
+  "karta",
+  "tanjur",
+  "signal",
+  "noć"
+ ],
+ "Snimka zaslona": [
+  "galerija",
+  "prsti",
+  "trač",
+  "razgovor"
+ ],
+ "Kalkulator": [
+  "matematika",
+  "račun",
+  "test",
+  "džep"
+ ],
+ "Podcast": [
+  "epizoda",
+  "vožnja",
+  "gost",
+  "mikrofon"
+ ],
+ "Računalni miš": [
+  "klik",
+  "podloga",
+  "rep",
+  "stol"
+ ],
+ "Zmaj": [
+  "blago",
+  "Kina",
+  "špilja",
+  "ljuske"
+ ],
+ "Jednorog": [
+  "duga",
+  "djevojčica",
+  "bijelo",
+  "čarolija"
+ ],
+ "Vampir": [
+  "ogledalo",
+  "ponoć",
+  "plašt",
+  "poziv"
+ ],
+ "Sirena": [
+  "pjesma",
+  "more",
+  "ljuske",
+  "glas"
+ ],
+ "Duh": [
+  "dvorac",
+  "lanci",
+  "prozirno",
+  "studeni"
+ ],
+ "Vještica": [
+  "mačka",
+  "bradavica",
+  "kotao",
+  "šešir"
+ ],
+ "Vukodlak": [
+  "srebro",
+  "dlake",
+  "preobrazba",
+  "šuma"
+ ],
+ "Vila": [
+  "štapić",
+  "prašina",
+  "želja",
+  "šuma"
+ ],
+ "Zombi": [
+  "mozak",
+  "groblje",
+  "ruke",
+  "serija"
+ ],
+ "Meduza": [
+  "žarenje",
+  "kamen",
+  "pogled",
+  "prozirno"
+ ],
+ "Duh iz lampe": [
+  "tri",
+  "trljanje",
+  "plavo",
+  "pustinja"
+ ],
+ "Div": [
+  "koraci",
+  "oblaci",
+  "bajka",
+  "grah"
+ ],
+ "Ljubomora": [
+  "zeleno",
+  "mobitel",
+  "sumnja",
+  "pitanja"
+ ],
+ "Sreća": [
+  "osmijeh",
+  "sedam",
+  "kocka",
+  "novac"
+ ],
+ "Tišina": [
+  "zlato",
+  "snijeg",
+  "knjižnica",
+  "nelagoda"
+ ],
+ "San": [
+  "oblak",
+  "padanje",
+  "zaborav",
+  "jutro"
+ ],
+ "Vrijeme": [
+  "pijesak",
+  "razgovor",
+  "prognoza",
+  "bora"
+ ],
+ "Gravitacija": [
+  "pad",
+  "Mjesec",
+  "skok",
+  "privlačnost"
+ ],
+ "Tajna": [
+  "prst",
+  "dnevnik",
+  "obećanje",
+  "dvoje"
+ ],
+ "Rođendan": [
+  "želja",
+  "pjesma",
+  "iznenađenje",
+  "broj"
+ ],
+ "Hrabrost": [
+  "strah",
+  "vatra",
+  "skok",
+  "medalja"
+ ],
+ "Dosada": [
+  "strop",
+  "red",
+  "zijevanje",
+  "mobitel"
+ ],
+ "Sloboda": [
+  "kip",
+  "cesta",
+  "vjetar",
+  "vikend"
+ ],
+ "Karma": [
+  "Indija",
+  "krug",
+  "bumerang",
+  "susjed"
+ ]
+}

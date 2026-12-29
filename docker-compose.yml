@@ -1,0 +1,69 @@
+# The whole app, the same file for local testing and production. Everything that
+# differs is in .env (see .env.example).
+#
+#   browser ── frontend:3000 ──┬── pages (Next.js)
+#                              └── /api/* ── backend:8000 (Django) ── postgres
+#
+# Only the frontend is reachable from outside.
+name: imposter
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: imposter
+      POSTGRES_DB: imposter
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U imposter -d imposter"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    pull_policy: build # `up` always picks up code changes
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?set it in .env}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
+      POSTGRES_HOST: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-2}
+    networks:
+      default:
+        # A server's shared proxy network can hold another project's "backend".
+        aliases: [imposter-backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://localhost:8000/api/health/', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 1s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # For search engines and link previews; written into the pages when they are built.
+        APP_URL: ${APP_URL:-http://localhost:3000}
+    pull_policy: build
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

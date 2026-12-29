@@ -1,0 +1,86 @@
+# Online sobe
+
+Svaki igrač je na svom mobitelu i prijavljen svojim Google računom. Razgovara se uživo ili preko poziva;
+igra vodi uloge, glasanje i bodove. Pravila i bodovi su isti kao na jednom mobitelu, vidi [scoring.md](scoring.md).
+
+## Tijek
+
+1. **Ulaz.** "Online" otvara ekran s poljem za 4-znamenkasti kod i gumbom "Nova soba". Tko stvori sobu, domaćin je.
+2. **Zahtjev.** Tko upiše kod, čeka. Domaćin ga prihvati ili odbije. Do tada vidi samo ime domaćina.
+3. **Čekaonica.** Domaćin bira broj uljeza, hint i kategorije (prema svojoj ulozi i dnevnom limitu) i pokreće igru.
+   Treba 3 do 12 igrača.
+4. **Uloge.** Svatko vidi samo svoju. Kad svi potvrde, počinje rasprava. Domaćin može nastaviti i bez čekanja.
+5. **Rasprava**, dok domaćin ne pokrene glasanje. Svoju ulogu igrač može ponovno pogledati.
+6. **Tajno glasanje.** Vidi se tko je glasao, ne i za koga. Kod izjednačenja odlučuje slučaj, jer bi
+   domaćin mogao biti uljez. Izbačeni prate igru, ali ne glasaju.
+7. **Ishod glasanja**, pa opet rasprava ili kraj runde. Jedini uljez, kad je uhvaćen, naglas pogađa riječ, a
+   presudu upiše domaćin; ako je on uljez, prvi drugi igrač po redu.
+8. **Rezultati**, ocjena riječi (svatko svoju), pa sljedeća runda ili kraj igre i povratak u čekaonicu.
+
+**Izlazak.** Ako netko ode ili ga domaćin ukloni usred runde, runda se poništava bez bodova, a igra ide dalje s
+ostalima. Bodovi mu ostaju u poretku. Tko je primljen usred igre, igra od sljedeće runde. Kad domaćin ode, soba
+prelazi igraču koji je najdulje u njoj. Ako se domaćin ne javlja 60 sekundi, drugi igrač može preuzeti sobu.
+Soba se zatvara kad u njoj nema nikoga ili kad 12 sati nema promjena.
+
+**Sigurnost.** Riječ, uloge i glasove zna samo server; svakom igraču šalje samo ono što smije vidjeti. Kod ima
+samo 10.000 mogućnosti, pa je broj pokušaja ograničen, a ulaz uvijek odobrava domaćin.
+
+## API
+
+Svi pozivi traže prijavu. Korisnik je istovremeno u najviše jednoj sobi (`current`). Preglednik pita za stanje
+svakih 1,5 s dok je stranica vidljiva. Svaki `POST` osim `leave` vraća novo stanje; greška je 400 s `message` za igrača.
+
+| Poziv | Tko | Tijelo |
+|---|---|---|
+| `GET /api/rooms/current/?version=N` | svatko | vraća `{"room": State \| null}`, ili 204 ako je verzija ista |
+| `POST /api/rooms/` | svatko | `{"name"}` |
+| `POST /api/rooms/join/` | svatko | `{"code", "name"}` |
+| `POST /api/rooms/current/leave/` | član ili onaj tko čeka | `{}`, vraća 204 |
+| `POST /api/rooms/current/members/` | domaćin | `{"member", "action": "accept" \| "decline" \| "remove"}` |
+| `POST /api/rooms/current/settings/` | domaćin | `{"imposters", "hints_on", "categories": [id]}` |
+| `POST /api/rooms/current/start/` | domaćin | `{"after": ključ zadnje runde \| null}`: prva ili sljedeća runda |
+| `POST /api/rooms/current/ready/` | igrač | `{"round"}` |
+| `POST /api/rooms/current/discuss/` | domaćin | `{"round", "ballot"}`: iz uloga ili ishoda u raspravu |
+| `POST /api/rooms/current/voting/` | domaćin | `{"round", "ballot"}`: iz rasprave ili ishoda u glasanje |
+| `POST /api/rooms/current/vote/` | igrač u igri | `{"round", "ballot", "target"}` |
+| `POST /api/rooms/current/guess/` | `judge` | `{"round", "guessed": bool}` |
+| `POST /api/rooms/current/finish/` | domaćin | `{"game"}`: kraj igre, natrag u čekaonicu |
+| `POST /api/rooms/current/claim/` | član | `{}`: preuzima sobu kad je domaćin odsutan |
+
+`round` je ključ runde, a `ballot` redni broj glasanja koje je u tijeku ili slijedi (od 1). Zakašnjeli ili
+ponovljeni dodir ne radi ništa i vraća trenutno stanje, bez greške.
+
+```jsonc
+// State. Tko još čeka, dobiva samo version, code, me i host; ostalo je prazno ili null.
+{
+  "version": 17,                       // raste sa svakom promjenom, i kad se promijeni nečija odsutnost
+  "server_now": "2026-01-01T12:00:00Z",
+  "code": "0423",
+  "me": {"member": 5, "status": "pending" | "accepted", "is_host": true},
+  "host": {"name": "Ana", "away": false},
+  "members": [{"id": 5, "name": "Ana", "color": 0, "is_host": true, "away": false}],
+  "requests": [{"id": 9, "name": "Ivo", "avatar_url": ""}],   // samo domaćinu
+  "settings": {"imposters": 1, "hints_on": true, "categories": [1]},
+  "last_game": {"players": [...]} | null,                       // konačni poredak zadnje završene igre
+  "game": {                                                     // null u čekaonici
+    "key": "uuid", "rounds": 2,
+    "players": [{"id": 31, "member": 5 | null, "name": "Ana", "color": 0, "points": 4}]
+  },
+  "round": {                           // null u čekaonici i nakon poništene runde
+    "key": "uuid", "number": 3,
+    "phase": "roles" | "discuss" | "vote" | "result" | "guess" | "board",
+    "players": [{"player": 31, "name": "Ana", "color": 0}],     // seat je mjesto u ovom popisu, od 0
+    "me": {"seat": 0, "role": "civilian" | "imposter", "secret": "riječ ili hint" | null} | null,
+    "ready": [0], "voted": [2], "out": [1],                     // seats
+    "ballot": 2,
+    "discussion_ms": 42000, "discussion_since": "…" | null,     // prije + od kad teče
+    "last_ballot": {"out": 1, "was_imposter": false, "counts": [{"seat": 1, "votes": 3}], "tied": [1, 2]} | null,
+    "judge": 0 | null,
+    "result": null | {                                          // tek u fazi board
+      "winner": "civilians" | "imposters", "word": {"id": 7, "text": "Pizza"}, "hints": ["okruglo"],
+      "imposters": [2], "guessed": null, "points": [3, 1, 0],
+      "ballots": [{"votes": [{"voter": 0, "target": 2}], "out": 2}]
+    }
+  }
+}
+```

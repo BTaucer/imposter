@@ -1,0 +1,508 @@
+[
+ {
+  "name": "caught in the first ballot, word not guessed",
+  "players": 5,
+  "imposters": [
+   2
+  ],
+  "ballots": [
+   {
+    "votes": [
+     {
+      "voter": 0,
+      "target": 2
+     },
+     {
+      "voter": 1,
+      "target": 2
+     },
+     {
+      "voter": 2,
+      "target": 0
+     },
+     {
+      "voter": 3,
+      "target": 2
+     },
+     {
+      "voter": 4,
+      "target": 1
+     }
+    ],
+    "out": 2
+   }
+  ],
+  "guessed": false,
+  "winner": "civilians",
+  "points": [
+   3,
+   3,
+   0,
+   3,
+   1
+  ]
+ },
+ {
+  "name": "caught in the first ballot, word guessed",
+  "players": 5,
+  "imposters": [
+   2
+  ],
+  "ballots": [
+   {
+    "votes": [
+     {
+      "voter": 0,
+      "target": 2
+     },
+     {
+      "voter": 1,
+      "target": 2
+     },
+     {
+      "voter": 2,
+      "target": 0
+     },
+     {
+      "voter": 3,
+      "target": 2
+     },
+     {
+      "voter": 4,
+      "target": 1
+     }
+    ],
+    "out": 2
+   }
+  ],
+  "guessed": true,
+  "winner": "civilians",
+  "points": [
+   3,
+   3,
+   2,
+   3,
+   1
+  ]
+ },
+ {
+  "name": "caught in the second ballot after a tie",
+  "players": 5,
+  "imposters": [
+   2
+  ],
+  "ballots": [
+   {
+    "votes": [
+     {
+      "voter": 0,
+      "target": 2
+     },
+     {
+      "voter": 1,
+      "target": 3
+     },
+     {
+      "voter": 2,
+      "target": 3
+     },
+     {
+      "voter": 3,
+      "target": 1
+     },
+     {
+      "voter": 4,
+      "target": 3
+     }
+    ],
+    "out": 3
+   },
+   {
+    "votes": [
+     {
+      "voter": 0,
+      "target": 2
+     },
+     {
+      "voter": 1,
+      "target": 2
+     },
+     {
+      "voter": 2,
+      "target": 1
+     },
+     {
+      "voter": 4,
+      "target": 1
+     }
+    ],
+    "out": 2
+   }
+  ],
+  "guessed": false,
+  "winner": "civilians",
+  "points": [
+   3,
+   2,
+   2,
+   1,
+   1
+  ]
+ },
+ {
+  "name": "a single impostor escapes",
+  "players": 4,
+  "imposters": [
+   0
+  ],
+  "ballots": [
+   {
+    "votes": [
+     {
+      "voter": 0,
+      "target": 1
+     },
+     {
+      "voter": 1,
+      "target": 0
+     },
+     {
+      "voter": 2,
+      "target": 1
+     },
+     {
+      "voter": 3,
+      "target": 1
+     }
+    ],
+    "out": 1
+   },
+   {
+    "votes": [
+     {
+      "voter": 0,
+      "target": 2
+     },
+     {
+      "voter": 2,
+      "target": 3
+     },
+     {
+      "voter": 3,
+      "target": 2
+     }
+    ],
+    "out": 2
+   }
+  ],
+  "guessed": null,
+  "winner": "imposters",
+  "points": [
+   6,
+   2,
+   0,
+   0
+  ]
+ },
+ {
+  "name": "two impostors, both caught; no points when an impostor is voted out",
+  "players": 6,
+  "imposters": [
+   1,
+   4
+  ],
+  "ballots": [
+   {
+    "votes": [
+     {
+      "voter": 0,
+      "target": 1
+     },
+     {
+      "voter": 1,
+      "target": 0
+     },
+     {
+      "voter": 2,
+      "target": 1
+     },
+     {
+      "voter": 3,
+      "target": 1
+     },
+     {
+      "voter": 4,
+      "target": 1
+     },
+     {
+      "voter": 5,
+      "target": 0
+     }
+    ],
+    "out": 1
+   },
+   {
+    "votes": [
+     {
+      "voter": 0,
+      "target": 4
+     },
+     {
+      "voter": 2,
+      "target": 4
+     },
+     {
+      "voter": 3,
+      "target": 5
+     },
+     {
+      "voter": 4,
+      "target": 5
+     },
+     {
+      "voter": 5,
+      "target": 4
+     }
+    ],
+    "out": 4
+   }
+  ],
+  "guessed": null,
+  "winner": "civilians",
+  "points": [
+   3,
+   0,
+   3,
+   3,
+   0,
+   2
+  ]
+ },
+ {
+  "name": "two impostors, one caught, one escapes",
+  "players": 5,
+  "imposters": [
+   0,
+   3
+  ],
+  "ballots": [
+   {
+    "votes": [
+     {
+      "voter": 0,
+      "target": 1
+     },
+     {
+      "voter": 1,
+      "target": 3
+     },
+     {
+      "voter": 2,
+      "target": 3
+     },
+     {
+      "voter": 3,
+      "target": 1
+     },
+     {
+      "voter": 4,
+      "target": 3
+     }
+    ],
+    "out": 3
+   },
+   {
+    "votes": [
+     {
+      "voter": 0,
+      "target": 1
+     },
+     {
+      "voter": 1,
+      "target": 0
+     },
+     {
+      "voter": 2,
+      "target": 1
+     },
+     {
+      "voter": 4,
+      "target": 1
+     }
+    ],
+    "out": 1
+   },
+   {
+    "votes": [
+     {
+      "voter": 0,
+      "target": 2
+     },
+     {
+      "voter": 2,
+      "target": 0
+     },
+     {
+      "voter": 4,
+      "target": 2
+     }
+    ],
+    "out": 2
+   }
+  ],
+  "guessed": null,
+  "winner": "imposters",
+  "points": [
+   6,
+   2,
+   2,
+   0,
+   2
+  ]
+ },
+ {
+  "name": "survival counts at most twice",
+  "players": 8,
+  "imposters": [
+   7
+  ],
+  "ballots": [
+   {
+    "votes": [
+     {
+      "voter": 0,
+      "target": 7
+     },
+     {
+      "voter": 1,
+      "target": 0
+     },
+     {
+      "voter": 2,
+      "target": 0
+     },
+     {
+      "voter": 3,
+      "target": 0
+     },
+     {
+      "voter": 4,
+      "target": 0
+     },
+     {
+      "voter": 5,
+      "target": 0
+     },
+     {
+      "voter": 6,
+      "target": 0
+     },
+     {
+      "voter": 7,
+      "target": 0
+     }
+    ],
+    "out": 0
+   },
+   {
+    "votes": [
+     {
+      "voter": 1,
+      "target": 2
+     },
+     {
+      "voter": 2,
+      "target": 1
+     },
+     {
+      "voter": 3,
+      "target": 1
+     },
+     {
+      "voter": 4,
+      "target": 1
+     },
+     {
+      "voter": 5,
+      "target": 1
+     },
+     {
+      "voter": 6,
+      "target": 1
+     },
+     {
+      "voter": 7,
+      "target": 1
+     }
+    ],
+    "out": 1
+   },
+   {
+    "votes": [
+     {
+      "voter": 2,
+      "target": 7
+     },
+     {
+      "voter": 3,
+      "target": 2
+     },
+     {
+      "voter": 4,
+      "target": 2
+     },
+     {
+      "voter": 5,
+      "target": 2
+     },
+     {
+      "voter": 6,
+      "target": 2
+     },
+     {
+      "voter": 7,
+      "target": 2
+     }
+    ],
+    "out": 2
+   },
+   {
+    "votes": [
+     {
+      "voter": 3,
+      "target": 7
+     },
+     {
+      "voter": 4,
+      "target": 7
+     },
+     {
+      "voter": 5,
+      "target": 7
+     },
+     {
+      "voter": 6,
+      "target": 3
+     },
+     {
+      "voter": 7,
+      "target": 3
+     }
+    ],
+    "out": 7
+   }
+  ],
+  "guessed": true,
+  "winner": "civilians",
+  "points": [
+   3,
+   1,
+   2,
+   2,
+   2,
+   2,
+   1,
+   6
+  ]
+ }
+]
