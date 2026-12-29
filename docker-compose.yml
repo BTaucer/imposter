@@ -59,7 +59,9 @@ services:
         APP_URL: ${APP_URL:-http://localhost:3000}
     pull_policy: build
     ports:
-      - "${FRONTEND_PORT:-3000}:3000"
+      # For opening it on this computer. Unset on the server: a random free port that only
+      # the server itself can reach (Dokploy uses 3000). Traefik connects by service name.
+      - "127.0.0.1:${FRONTEND_PORT:-}:3000"
     depends_on:
       backend:
         condition: service_healthy

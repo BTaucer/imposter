@@ -107,15 +107,13 @@ A new icon is one line in `backend/apps/categories/models/category.py` and one i
 
 ## Production
 
-The same `docker-compose.yml`, with these changes in `.env`:
+Runs on Dokploy as a Compose service, from the same `docker-compose.yml`.
 
-- `APP_URL=https://your-domain` (also turns on secure cookies)
-- new `SECRET_KEY` and `POSTGRES_PASSWORD`, `ALLOWED_HOSTS` empty
-- `FRONTEND_PORT=127.0.0.1:3010`, so only the proxy on the server reaches it
-- the Google id and secret, with the production redirect URI added in Google
-
-Point the domain at service `frontend`, port 3000. That is the only public service:
-it serves the pages and passes `/api/*` to Django.
+1. **Environment**: `APP_URL=https://your-domain` (also turns on secure cookies), new
+   `SECRET_KEY` and `POSTGRES_PASSWORD`, the Google id and secret. No `FRONTEND_PORT`.
+2. **Domains**: your domain, service `frontend`, port 3000, HTTPS on. That is the only
+   public service: it serves the pages and passes `/api/*` to Django.
+3. In Google, add `https://your-domain/api/auth/google/callback` as a redirect URI.
 
 ## Search engines and AI assistants
 
