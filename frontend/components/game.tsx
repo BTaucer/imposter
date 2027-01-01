@@ -7,6 +7,7 @@ import { flush, queueFinish, queueRound, setOwner } from "@/lib/outbox"
 import { recall, remember } from "@/lib/online-memory"
 import { cleanCode } from "@/lib/room"
 import { loadGame, saveGame } from "@/lib/storage"
+import { forgetTaboo } from "@/lib/taboo"
 import { type Auth, SignInModal, signedInUser } from "./account"
 import { CLOSE, Icon } from "./icons"
 import { Modal } from "./modal"
@@ -18,6 +19,7 @@ import { GuessScreen } from "./screens/guess"
 import { PassScreen } from "./screens/pass"
 import { SetupScreen } from "./screens/setup"
 import { ResultScreen, VoteScreen } from "./screens/vote"
+import { TabooGame } from "./taboo/taboo"
 
 const IN_ROUND = ["pass", "discuss", "vote", "result", "guess"]
 /** Keyed by the `?login=` value the backend redirects back with. */
@@ -49,6 +51,8 @@ export function Game() {
   const [loginProblem, setLoginProblem] = useState("")
   /** Set while the online game is open; the one-phone game waits behind it, untouched. */
   const [online, setOnline] = useState(false)
+  /** The same for Taboo. */
+  const [taboo, setTaboo] = useState(false)
   /** Set while the quit dialog is open; `resume` tells whether the clock was running. */
   const [quitting, setQuitting] = useState<{ resume: boolean } | null>(null)
 
@@ -115,6 +119,7 @@ export function Game() {
 
     // An invitation, or a room this tab was in, opens the online game, after signing in if need be.
     if (recall("imposter-invite") || recall("imposter-online")) void openOnline()
+    else if (recall("imposter-taboo")) void openTaboo()
     else {
       void askUser().then(async (user) => {
         if (!signedInUser(user)) return
@@ -178,6 +183,7 @@ export function Game() {
     setQuitting(null)
     rawDispatch({ type: "pauseClock", now: Date.now() })
     if (online) setSignIn({ retry: () => void openOnline() })
+    else if (taboo) setSignIn({ retry: () => void openTaboo() })
     else if (game.screen !== "home") setSignIn({})
   }, [auth])
 
@@ -198,6 +204,15 @@ export function Game() {
   }
   const openSetup = () => whenSignedIn(() => dispatch({ type: "show", screen: "setup" }))
   const openOnline = () => whenSignedIn(() => setOnline(true))
+  const openTaboo = () => {
+    // Before signing in, which leaves the page and comes back.
+    remember("imposter-taboo", "1")
+    return whenSignedIn(() => setTaboo(true))
+  }
+  const closeTaboo = () => {
+    remember("imposter-taboo", null)
+    setTaboo(false)
+  }
   const closeOnline = () => {
     remember("imposter-online", null)
     remember("imposter-invite", null)
@@ -267,6 +282,8 @@ export function Game() {
   const loggedOut = () => {
     finishGame()
     closeOnline()
+    closeTaboo()
+    forgetTaboo()
     setOwner(null)
     setAuth(null)
     dispatch({ type: "reset" })
@@ -285,6 +302,17 @@ export function Game() {
           onLoadCategories={() => void loadCategories().catch(() => {})}
           onForbidden={askUser}
           onClose={closeOnline}
+        />
+      )
+    }
+    if (taboo && user) {
+      return (
+        <TabooGame
+          categories={categories}
+          categoriesFailed={categoriesFailed}
+          onLoadCategories={() => void loadCategories().catch(() => {})}
+          onForbidden={askUser}
+          onClose={closeTaboo}
         />
       )
     }
@@ -341,6 +369,7 @@ export function Game() {
         waiting={waiting}
         onPlay={openSetup}
         onPlayOnline={openOnline}
+        onPlayTaboo={openTaboo}
         onSignIn={() => whenSignedIn()}
         onLogout={loggedOut}
       />
@@ -350,7 +379,7 @@ export function Game() {
   return (
     <main id="app">
       {screen()}
-      {!online && auth !== null && round && IN_ROUND.includes(game.screen) && (
+      {!online && !taboo && auth !== null && round && IN_ROUND.includes(game.screen) && (
         <button className={`x on-${game.screen}`} aria-label="Napusti igru" onClick={askToQuit}><Icon>{CLOSE}</Icon></button>
       )}
       {quitting && (
@@ -371,6 +400,7 @@ export function Game() {
             remember("imposter-online", null)
             setSignIn(null)
             setOnline(false)
+            closeTaboo()
           }}
         />
       )}

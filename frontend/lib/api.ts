@@ -8,6 +8,8 @@ export type CategoryAccess = "open" | "used_up" | "locked"
 export type Category = { id: number; name: string; icon: string; required_role: Role; access: CategoryAccess; words_left: number | null }
 /** `hints` come in a random order, one for each impostor to get. `round_id` names this draw in feedback; rounds saved before it existed do not have one. */
 export type DrawnWord = { id: number; category: number; text: string; hints: string[]; round_id: string }
+/** A word with the five words that may not be said while explaining it. */
+export type TabooCard = { id: number; text: string; taboo: string[] }
 export type Rating = "up" | "down"
 export type FeedbackRequest = { word: number; round_id: string; rating: Rating; comment: string }
 
@@ -59,6 +61,8 @@ export const api = {
   logout: () => request<void>("/api/auth/logout/", {}),
   categories: () => request<Category[]>("/api/categories/"),
   drawWord: (categories: number[]) => request<DrawnWord>("/api/words/draw/", { categories }),
+  /** Up to `count` cards; fewer when the words or the daily limits run out. */
+  drawTaboo: (categories: number[], count: number) => request<TabooCard[]>("/api/words/taboo/", { categories, count }),
   // Kept alive: it may be sent while the page is being left.
   sendFeedback: (feedback: FeedbackRequest) => request<void>("/api/words/feedback/", feedback, true),
   recordRound: (record: RoundRecord) => request<unknown>("/api/games/rounds/", record, true),

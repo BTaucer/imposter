@@ -135,3 +135,17 @@ def word_next_for_players(*, players: Iterable[User], category: Category) -> Wor
         .order_by("times_drawn", "?")
         .prefetch_related(_initial_hints("hints", "?"))
     ).first()
+
+
+def word_list_for_taboo(*, user: User, category: Category, count: int) -> list[Word]:
+    """Up to `count` random words of the category for Taboo cards, those the user got least often first.
+
+    Each has its `times_drawn`, and its `initial_hints` in a random order.
+    """
+    words = word_list_all().taboo().filter(category=category)
+    times_drawn = _count_per(word_draw_list(user=user), "word")
+    return list(
+        words.annotate(times_drawn=times_drawn)
+        .order_by("times_drawn", "?")
+        .prefetch_related(_initial_hints("hints", "?"))[:count]
+    )
