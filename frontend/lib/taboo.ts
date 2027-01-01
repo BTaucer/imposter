@@ -8,8 +8,6 @@ export const MAX_TEAMS = 6
 export const MIN_MEMBERS = 2
 export const MAX_MEMBERS = 8
 export const SECONDS = { min: 30, max: 180, step: 15 }
-export const TARGET = { min: 10, max: 100, step: 5 }
-export const SKIPS = { min: 0, max: 10, step: 1 }
 /** More cards are fetched when fewer than this are left, so that a turn does not wait for the network. */
 export const LOW_DECK = 12
 export const DECK_BATCH = 20
@@ -30,9 +28,6 @@ export type Taboo = {
   screen: Screen
   teams: Team[]
   seconds: number
-  target: number
-  /** How many words may be skipped in one turn. */
-  skips: number
   /** Chosen category ids; `null` until the player has chosen. */
   categories: number[] | null
   /** Cards waiting to be played; the first is on the screen during a turn. */
@@ -48,8 +43,6 @@ export const initialTaboo: Taboo = {
   screen: "setup",
   teams: [newTeam(0), newTeam(1)],
   seconds: 60,
-  target: 30,
-  skips: 3,
   categories: null,
   deck: [],
   turns: 0,
@@ -63,7 +56,7 @@ export type TabooAction =
   | { type: "addMember"; team: number }
   | { type: "removeMember"; team: number; member: number }
   | { type: "renameMember"; team: number; member: number; name: string }
-  | { type: "set"; setting: "seconds" | "target" | "skips"; value: number }
+  | { type: "setSeconds"; seconds: number }
   | { type: "toggleCategory"; id: number; available: Category[] }
   | { type: "addCards"; cards: TabooCard[] }
   | { type: "startGame" }
@@ -76,6 +69,8 @@ export type TabooAction =
   /** Corrects a card after the turn. */
   | { type: "correct"; index: number; outcome: Outcome }
   | { type: "confirm" }
+  /** Corrects the points of a team between turns, or at the end. */
+  | { type: "adjust"; team: number; by: number }
   | { type: "finish" }
   | { type: "reset" }
 
@@ -93,8 +88,11 @@ export function onTurn({ teams, turns }: Pick<Taboo, "teams" | "turns">): { team
   return { team, member: Math.floor(turns / teams.length) % teams[team].members.length }
 }
 
-export const skipsLeft = (game: Taboo, turn: Turn) =>
-  Math.max(0, game.skips - turn.played.filter((p) => p.outcome === "skip").length)
+/** The circle being played, from 1. In each, every team has one turn. */
+export const circle = ({ teams, turns }: Pick<Taboo, "teams" | "turns">) => Math.floor(turns / teams.length) + 1
+
+/** Whether every team has had as many turns. */
+export const isCircleDone = ({ teams, turns }: Pick<Taboo, "teams" | "turns">) => turns % teams.length === 0
 
 const elapsedMs = (turn: Turn, now: number) =>
   turn.elapsed + (turn.runningSince === null ? 0 : Math.max(0, now - turn.runningSince))
@@ -108,12 +106,6 @@ export const stopped = (turn: Turn, now: number): Turn => ({ ...turn, elapsed: e
 export function leadingTeams(teams: Team[]): number[] {
   const top = Math.max(...teams.map((t) => t.points))
   return teams.map((_, i) => i).filter((i) => teams[i].points === top)
-}
-
-/** Over once every team has had as many turns and one alone leads with enough points. */
-export function isOver({ teams, turns, target }: Pick<Taboo, "teams" | "turns" | "target">): boolean {
-  const leading = leadingTeams(teams)
-  return turns > 0 && turns % teams.length === 0 && leading.length === 1 && teams[leading[0]].points >= target
 }
 
 /** What is wrong with the names, or null. */
@@ -132,8 +124,6 @@ export function nameProblem(teams: Team[]): string | null {
 }
 
 const withoutPoints = (teams: Team[]) => teams.map((t) => ({ ...t, points: 0 }))
-const clamp = (value: number, { min, max }: { min: number; max: number }) => Math.max(min, Math.min(max, value))
-const LIMITS = { seconds: SECONDS, target: TARGET, skips: SKIPS }
 
 export function tabooReducer(game: Taboo, action: TabooAction): Taboo {
   const { teams, turn, deck } = game
@@ -159,8 +149,8 @@ export function tabooReducer(game: Taboo, action: TabooAction): Taboo {
         t.members.length <= MIN_MEMBERS ? t : { ...t, members: t.members.filter((_, i) => i !== action.member) })
     case "renameMember":
       return withTeam(action.team, (t) => ({ ...t, members: t.members.map((m, i) => (i === action.member ? action.name : m)) }))
-    case "set":
-      return { ...game, [action.setting]: clamp(action.value, LIMITS[action.setting]) }
+    case "setSeconds":
+      return { ...game, seconds: Math.max(SECONDS.min, Math.min(SECONDS.max, action.seconds)) }
     case "toggleCategory": {
       const gone = !!game.categories?.length && !action.available.some((c) => game.categories!.includes(c.id))
       const chosen = gone || !game.categories ? selectedCategories(null, action.available) : game.categories
@@ -179,7 +169,6 @@ export function tabooReducer(game: Taboo, action: TabooAction): Taboo {
     case "play": {
       const [card, ...rest] = deck
       if (game.screen !== "turn" || !turn || turn.runningSince === null || card?.id !== action.card) return game
-      if (action.outcome === "skip" && !skipsLeft(game, turn)) return game
       return { ...game, deck: rest, turn: { ...turn, played: [...turn.played, { card, outcome: action.outcome }] } }
     }
     case "pause":
@@ -200,13 +189,12 @@ export function tabooReducer(game: Taboo, action: TabooAction): Taboo {
     case "confirm": {
       if (game.screen !== "review" || !turn) return game
       const { team } = onTurn(game)
-      const next = {
-        ...withTeam(team, (t) => ({ ...t, points: t.points + turnPoints(turn) })),
-        turns: game.turns + 1,
-        turn: null,
-      }
-      return { ...next, screen: isOver(next) ? "final" : "ready" }
+      const scored = withTeam(team, (t) => ({ ...t, points: t.points + turnPoints(turn) }))
+      return { ...scored, screen: "ready", turns: game.turns + 1, turn: null }
     }
+    case "adjust":
+      if (game.screen !== "ready" && game.screen !== "final") return game
+      return withTeam(action.team, (t) => ({ ...t, points: t.points + action.by }))
     case "finish":
       // A turn in progress does not count. Without a finished one there is no standing to show.
       return game.turns ? { ...game, screen: "final", turn: null } : tabooReducer(game, { type: "reset" })

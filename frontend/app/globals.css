@@ -1967,9 +1967,18 @@ a.txt {
   font-size: 20px;
 }
 
-.judge small {
-  display: block;
-  font: 700 14px/1.3 var(--font-text),sans-serif;
+.edit {
+  list-style: none;
+  padding: 18px;
+}
+
+.edit b {
+  font: 400 20px/1.1 var(--disp);
+  overflow-wrap: anywhere;
+}
+
+.edit .step output {
+  min-width: 52px;
 }
 
 .btn.ok {

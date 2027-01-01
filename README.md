@@ -50,11 +50,11 @@ the counts are kept in the database, so all server processes share them.
 
 ## Taboo
 
-A second game with the same words, for 2 to 6 teams on one phone; choose Taboo on the home screen. One player
+A second game with the same words, for 2 to 6 teams on one phone; open it from your account (the button in the corner of the home screen). One player
 explains a word to their team without saying it, its five forbidden words or anything with the same root.
 The forbidden words are the word's hints: only words with at least five **Initial** hints are used, and with more
-than five, a random five are shown. A guess is +1, a forbidden word −1, a skip 0. The circle is always
-finished, and a tie for the lead is played on.
+than five, a random five are shown. A guess is +1, a forbidden word −1, a skipped word or one the time ran out on 0.
+There is no target: teams play as many circles as they like. Outcomes can be corrected after a turn, and points between turns.
 
 Cards are drawn in batches (`POST /api/words/taboo/`) and count as played words, daily limits included, so Imposter
 and Taboo do not repeat each other's words early. The game itself is kept only on the phone, not on the server.

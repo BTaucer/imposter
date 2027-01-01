@@ -2,10 +2,11 @@ import { type CSSProperties, type Dispatch, useEffect, useState } from "react"
 import { Pawn } from "@/components/pawn"
 import { Leaderboard } from "@/components/screens/board"
 import { Clock } from "@/components/screens/discuss"
+import { Stepper } from "@/components/settings"
 import type { TabooCard } from "@/lib/api"
 import { useTapGuard } from "@/lib/tap-guard"
 import {
-  NEXT_OUTCOME, type Outcome, POINTS, type Taboo, type TabooAction, type Turn, leadingTeams, memberName, onTurn, remainingMs, skipsLeft, teamName, turnPoints,
+  NEXT_OUTCOME, type Outcome, POINTS, type Taboo, type TabooAction, type Turn, leadingTeams, memberName, onTurn, circle, remainingMs, teamName, turnPoints,
 } from "@/lib/taboo"
 import { useWakeLock } from "@/lib/wake-lock"
 import { TabooRulesButton } from "./rules"
@@ -13,13 +14,38 @@ import { TabooRulesButton } from "./rules"
 type Props = { game: Taboo; dispatch: Dispatch<TabooAction> }
 /** `onRetry` asks for more cards. */
 type Supply = { error: string; busy: boolean; onRetry: () => void }
+type Ending = { onFinish: () => void }
 
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0")
 
-const rowsOf = ({ teams }: Taboo) => teams.map((t, i) => ({ id: t.color, name: teamName(teams, i), color: t.color, points: t.points }))
+/** The standing, whose points can be corrected. */
+function Standing({ game: { teams }, dispatch }: Props) {
+  const [editing, setEditing] = useState(false)
+  return (
+    <>
+      {editing ? (
+        // In the order of play, so that the rows do not move under the finger.
+        <ul className="blk edit">
+          {teams.map((team, i) => {
+            const name = teamName(teams, i)
+            return (
+              <li className="row" key={team.color}>
+                <b>{name}</b>
+                <Stepper label={`Bodovi: ${name}`} value={team.points} min={-999} max={999} onChange={(points) => dispatch({ type: "adjust", team: i, by: points - team.points })} />
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <Leaderboard rows={teams.map((t, i) => ({ id: t.color, name: teamName(teams, i), color: t.color, points: t.points }))} />
+      )}
+      <button className="txt" onClick={() => setEditing(!editing)}>{editing ? "Gotovo" : "Uredi bodove"}</button>
+    </>
+  )
+}
 
 /** Between turns: who explains next, and the standing. */
-export function ReadyScreen({ game, dispatch, error, busy, onRetry }: Props & Supply) {
+export function ReadyScreen({ game, dispatch, error, busy, onRetry, onFinish }: Props & Supply & Ending) {
   const { team, member } = onTurn(game)
   const guarded = useTapGuard()
   const empty = !game.deck.length
@@ -29,13 +55,13 @@ export function ReadyScreen({ game, dispatch, error, busy, onRetry }: Props & Su
         <div className="w">
           <div className="crew"><Pawn color={game.teams[team].color} /></div>
           <h1>{teamName(game.teams, team)}</h1>
-          <p>{`Objašnjava: ${memberName(game.teams[team], member)}`}</p>
+          <p>{`${circle(game)}. krug · Objašnjava: ${memberName(game.teams[team], member)}`}</p>
         </div>
       </div>
       <div className="scr">
         <div className="w">
           <p className="blk notice">Uzmi mobitel i sakrij ga od svoje ekipe. Protivnici gledaju s tobom.</p>
-          <Leaderboard rows={rowsOf(game)} />
+          <Standing game={game} dispatch={dispatch} />
           <TabooRulesButton />
         </div>
       </div>
@@ -44,13 +70,14 @@ export function ReadyScreen({ game, dispatch, error, busy, onRetry }: Props & Su
         {empty
           ? <button className="btn" disabled={busy} onClick={onRetry}>{busy ? "Učitavanje…" : "Pokušaj ponovno"}</button>
           : <button className="btn" onClick={guarded(() => dispatch({ type: "startTurn", now: Date.now() }))}>Kreni</button>}
+        {game.turns > 0 && <button className="txt" onClick={onFinish}>Završi igru</button>}
       </div>
     </section>
   )
 }
 
 /** One card. Rendered with its id as the key, so a double tap does not judge the next one too. */
-function CardInPlay({ card, skips, onPlay }: { card: TabooCard; skips: number; onPlay: (outcome: Outcome) => void }) {
+function CardInPlay({ card, onPlay }: { card: TabooCard; onPlay: (outcome: Outcome) => void }) {
   const guarded = useTapGuard()
   const longest = Math.max(6, ...card.text.split(/\s/).map((part) => part.length))
   return (
@@ -63,7 +90,7 @@ function CardInPlay({ card, skips, onPlay }: { card: TabooCard; skips: number; o
       </div>
       <div className="w foot judge">
         <button className="btn" onClick={guarded(() => onPlay("taboo"))}>Taboo</button>
-        <button className="btn inv" disabled={!skips} onClick={guarded(() => onPlay("skip"))}>Preskoči<small>{`još ${skips}`}</small></button>
+        <button className="btn inv" onClick={guarded(() => onPlay("skip"))}>Preskoči</button>
         <button className="btn ok" onClick={guarded(() => onPlay("hit"))}>Točno</button>
       </div>
     </>
@@ -99,7 +126,7 @@ export function TurnScreen({ game, turn, dispatch, error, busy, onRetry }: Props
       {!running ? (
         <div className="mid"><h2>Pauza</h2></div>
       ) : card ? (
-        <CardInPlay key={card.id} card={card} skips={skipsLeft(game, turn)} onPlay={(outcome) => dispatch({ type: "play", card: card.id, outcome })} />
+        <CardInPlay key={card.id} card={card} onPlay={(outcome) => dispatch({ type: "play", card: card.id, outcome })} />
       ) : (
         <>
           <div className="mid w"><h2 role="status">{busy ? "Učitavanje…" : error || "Nema više riječi."}</h2></div>
@@ -160,7 +187,7 @@ export function TabooFinalScreen({ game, dispatch }: Props) {
           {names.length > 1 && <p>{`${names.slice(0, -1).join(", ")} i ${names.at(-1)}`}</p>}
         </div>
       </div>
-      <div className="scr"><div className="w"><Leaderboard rows={rowsOf(game)} /></div></div>
+      <div className="scr"><div className="w"><Standing game={game} dispatch={dispatch} /></div></div>
       <div className="w foot"><button className="btn" onClick={() => dispatch({ type: "reset" })}>Nova igra</button></div>
     </section>
   )

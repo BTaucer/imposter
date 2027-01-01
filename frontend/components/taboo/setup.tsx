@@ -5,15 +5,9 @@ import { CategoryPicker, Stepper } from "@/components/settings"
 import type { Category } from "@/lib/api"
 import { defaultName } from "@/lib/game"
 import {
-  MAX_MEMBERS, MAX_TEAMS, MIN_MEMBERS, MIN_TEAMS, SECONDS, SKIPS, TARGET, type Taboo, type TabooAction, memberName, teamName,
+  MAX_MEMBERS, MAX_TEAMS, MIN_MEMBERS, MIN_TEAMS, SECONDS, type Taboo, type TabooAction, memberName, teamName,
 } from "@/lib/taboo"
 import { TabooRulesButton } from "./rules"
-
-const SETTINGS = [
-  { setting: "seconds", title: "Trajanje poteza", note: "U sekundama.", limits: SECONDS },
-  { setting: "target", title: "Bodovi za pobjedu", note: "Krug se uvijek odigra do kraja.", limits: TARGET },
-  { setting: "skips", title: "Preskakanja", note: "Koliko riječi ekipa smije preskočiti u potezu.", limits: SKIPS },
-] as const
 
 type Props = {
   game: Taboo
@@ -89,12 +83,10 @@ export function TabooSetup({ game, dispatch, categories, categoriesFailed, onRet
             {game.teams.map((team, i) => <TeamCard key={team.color} game={game} index={i} dispatch={dispatch} />)}
             {game.teams.length < MAX_TEAMS && <button className="add" onClick={() => dispatch({ type: "addTeam" })}>Dodaj ekipu</button>}
             <div className="blk">
-              {SETTINGS.map(({ setting, title, note, limits }) => (
-                <div className="row" key={setting}>
-                  <div><h2>{title}</h2><p>{note}</p></div>
-                  <Stepper label={title} value={game[setting]} {...limits} onChange={(value) => dispatch({ type: "set", setting, value })} />
-                </div>
-              ))}
+              <div className="row">
+                <div><h2>Trajanje poteza</h2><p>U sekundama.</p></div>
+                <Stepper label="Trajanje poteza" value={game.seconds} {...SECONDS} onChange={(seconds) => dispatch({ type: "setSeconds", seconds })} />
+              </div>
             </div>
             <TabooRulesButton />
           </div>

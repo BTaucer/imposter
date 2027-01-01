@@ -3,7 +3,7 @@ import { CLOSE, Icon } from "@/components/icons"
 import { Modal } from "@/components/modal"
 import { ApiError, type Category, api } from "@/lib/api"
 import { selectedCategories } from "@/lib/game"
-import { DECK_BATCH, LOW_DECK, loadTaboo, nameProblem, saveTaboo, tabooReducer } from "@/lib/taboo"
+import { DECK_BATCH, LOW_DECK, isCircleDone, loadTaboo, nameProblem, saveTaboo, tabooReducer } from "@/lib/taboo"
 import { ReadyScreen, ReviewScreen, TabooFinalScreen, TurnScreen } from "./play"
 import { TabooSetup } from "./setup"
 
@@ -91,7 +91,7 @@ export function TabooGame({ categories, categoriesFailed, onLoadCategories, onFo
     },
   }
   const current = () => {
-    if (screen === "ready") return <ReadyScreen key={game.turns} game={game} dispatch={dispatch} {...supply} />
+    if (screen === "ready") return <ReadyScreen key={game.turns} game={game} dispatch={dispatch} {...supply} onFinish={askToQuit} />
     if (screen === "turn" && turn) return <TurnScreen game={game} turn={turn} dispatch={dispatch} {...supply} />
     if (screen === "review" && turn) return <ReviewScreen game={game} turn={turn} dispatch={dispatch} />
     if (screen === "final") return <TabooFinalScreen game={game} dispatch={dispatch} />
@@ -122,7 +122,7 @@ export function TabooGame({ categories, categoriesFailed, onLoadCategories, onFo
       )}
       {quitting && (
         <Modal title="Završiti igru?" onClose={keepPlaying}>
-          <p>{turn ? "Bodovi iz ovog poteza se ne računaju." : game.turns ? "Prikazuje se konačan poredak." : "Vraćaš se na postavke."}</p>
+          <p>{turn ? "Bodovi iz ovog poteza se ne računaju." : !isCircleDone(game) ? "Krug nije gotov, pa nisu sve ekipe odigrale jednako poteza." : game.turns ? "Prikazuje se konačan poredak." : "Vraćaš se na postavke."}</p>
           <button className="btn" onClick={quit}>Završi igru</button>
           <button className="txt" onClick={keepPlaying}>Nastavi igrati</button>
         </Modal>

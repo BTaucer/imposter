@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import {
-  type Taboo, type TabooAction, forgetTaboo, initialTaboo, isOver, loadTaboo, nameProblem, onTurn, remainingMs, saveTaboo, skipsLeft, tabooReducer,
+  type Taboo, type TabooAction, forgetTaboo, circle, initialTaboo, isCircleDone, loadTaboo, nameProblem, onTurn, remainingMs, saveTaboo, tabooReducer,
   turnPoints,
 } from "./taboo"
 
@@ -54,12 +54,12 @@ it("scores a turn: a guess is +1, a forbidden word -1, a skip nothing", () => {
   expect(g.deck).toHaveLength(14)
 })
 
-it("limits skips, and ignores a late tap for an earlier card", () => {
-  let g = run(ready({ skips: 1 }), { type: "startTurn", now: 0 })
+it("lets any number of words be skipped, and ignores a late tap for an earlier card", () => {
+  let g = run(ready(), { type: "startTurn", now: 0 })
   const first = g.deck[0].id
-  g = run(g, { type: "play", card: first, outcome: "skip" })
-  expect(skipsLeft(g, g.turn!)).toBe(0)
-  expect(run(g, { type: "play", card: g.deck[0].id, outcome: "skip" })).toBe(g)
+  for (let i = 0; i < 12; i++) g = run(g, { type: "play", card: g.deck[0].id, outcome: "skip" })
+  expect(g.turn!.played).toHaveLength(12)
+  expect(turnPoints(g.turn!)).toBe(0)
   expect(run(g, { type: "play", card: first, outcome: "hit" })).toBe(g)
 })
 
@@ -82,15 +82,25 @@ it("does not add a card twice", () => {
   expect(g.deck.map((c) => c.id)).toEqual([...cards(2, 21).map((c) => c.id)])
 })
 
-it("lets the other teams finish the circle before the end, and plays on after a tie", () => {
-  let g = turnOf(ready({ target: 10 }), 10)
+it("goes on, circle after circle, until somebody ends it", () => {
+  let g = ready()
+  for (let i = 0; i < 9; i++) {
+    expect(circle(g)).toBe(Math.floor(i / 2) + 1)
+    g = turnOf(g, 30)
+  }
   expect(g.screen).toBe("ready")
-  g = turnOf(g, 10)
-  expect(g.screen).toBe("ready")
-  g = turnOf(turnOf(g, 1), 2)
-  expect(g.screen).toBe("final")
-  expect(g.teams.map((t) => t.points)).toEqual([11, 12])
-  expect(isOver({ ...g, turns: 3 })).toBe(false)
+  expect(isCircleDone(g)).toBe(false)
+  expect(g.teams.map((t) => t.points)).toEqual([150, 120])
+  expect(run(g, { type: "finish" }).screen).toBe("final")
+})
+
+it("corrects the points of a team between turns and at the end, not during a turn", () => {
+  let g = run(turnOf(ready(), 1), { type: "adjust", team: 0, by: -1 }, { type: "adjust", team: 0, by: -1 }, { type: "adjust", team: 1, by: 1 })
+  expect(g.teams.map((t) => t.points)).toEqual([-1, 1])
+  const playing = run(g, { type: "startTurn", now: 0 })
+  expect(run(playing, { type: "adjust", team: 0, by: 1 })).toBe(playing)
+  g = run(g, { type: "finish" }, { type: "adjust", team: 0, by: 1 })
+  expect(g.teams[0].points).toBe(0)
 })
 
 it("ends early with the standing, or back at the setup when nobody has played", () => {
@@ -131,10 +141,10 @@ it("continues a turn after a reload, paused, with the time it had", () => {
 })
 
 it("keeps only teams and settings of an old game, and after signing out", () => {
-  const game = turnOf(ready({ target: 50 }), 3)
+  const game = turnOf(ready({ seconds: 90 }), 3)
   saveTaboo(game)
   vi.setSystemTime(Date.now() + 4 * 60 * 60 * 1000)
-  expect(loadTaboo()).toMatchObject({ screen: "setup", target: 50, turns: 0, deck: [] })
+  expect(loadTaboo()).toMatchObject({ screen: "setup", seconds: 90, turns: 0, deck: [] })
   saveTaboo(game)
   forgetTaboo()
   expect(loadTaboo()).toMatchObject({ screen: "setup", turns: 0, deck: [] })
