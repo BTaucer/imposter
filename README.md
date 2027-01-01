@@ -48,6 +48,18 @@ Finished rounds are stored as described below; a cancelled one, or one the host 
 without words or roles, at `/api/admin/` under Rooms. Room requests are limited per user;
 the counts are kept in the database, so all server processes share them.
 
+## Taboo
+
+A second game with the same words, for 2 to 6 teams on one phone; choose Taboo on the home screen. One player
+explains a word to their team without saying it, its five forbidden words or anything with the same root.
+The forbidden words are the word's hints: only words with at least five **Initial** hints are used, and with more
+than five, a random five are shown. A guess is +1, a forbidden word −1, a skip 0. The circle is always
+finished, and a tie for the lead is played on.
+
+Cards are drawn in batches (`POST /api/words/taboo/`) and count as played words, daily limits included, so Imposter
+and Taboo do not repeat each other's words early. The game itself is kept only on the phone, not on the server.
+The rules are in `frontend/lib/taboo.ts`, the screens in `frontend/components/taboo`.
+
 ## Stored games
 
 The server stores every finished round it is sent or has run online, grouped into games. A game keeps who

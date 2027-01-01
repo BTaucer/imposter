@@ -16,6 +16,7 @@ from apps.categories.selectors import (
     word_feedback_list_all,
     word_get,
     word_list_all,
+    word_list_for_taboo,
     word_next_for_players,
 )
 from apps.core.exceptions import ApplicationError
@@ -28,13 +29,13 @@ from apps.users.selectors import user_lock
 FEEDBACK_REFUSED = "Ovu rundu nije moguće ocijeniti."
 
 
-def _category_pick(*, user: User, category_ids: list[int]) -> Category:
-    """A random category among the chosen ones this player may draw from right now."""
+def _open_categories(*, user: User, category_ids: list[int]) -> list[Category]:
+    """The chosen categories this player may draw from right now; at least one."""
     chosen = list(category_list_with_usage(user=user).filter(pk__in=category_ids))
     access = [CategoryPolicy.access(user=user, category=category) for category in chosen]
     playable = [c for c, a in zip(chosen, access, strict=True) if a == CategoryAccess.OPEN]
     if playable:
-        return secrets.choice(playable)
+        return playable
     if CategoryAccess.USED_UP in access:
         raise ApplicationError("Današnje besplatne riječi su potrošene. Odaberi drugu kategoriju.")
     raise ApplicationError("Za igru odaberi barem jednu kategoriju.")
@@ -54,12 +55,34 @@ def word_draw(*, user: User, category_ids: list[int], others: Sequence[User] = (
     such a word, but the categories and the limit are only the drawing user's.
     """
     user = user_lock(user=user)  # two taps at once must not both pass the limit
-    category = _category_pick(user=user, category_ids=category_ids)
+    category = secrets.choice(_open_categories(user=user, category_ids=category_ids))
     word = _word_or_error(word_next_for_players(players=[user, *others], category=category))
     WordDraw.objects.bulk_create(
         [WordDraw(user=user, word=word), *(WordDraw(user=other, word=word, own=False) for other in others)]
     )
     return word
+
+
+@transaction.atomic
+def taboo_draw(*, user: User, category_ids: list[int], count: int) -> list[Word]:
+    """Draw words for up to `count` Taboo cards, from all the chosen categories together.
+
+    Each counts against its category's daily limit, like the word of an Imposter round.
+    There are fewer when the words or the limits run out.
+    """
+    user = user_lock(user=user)
+    words: list[Word] = []
+    for category in _open_categories(user=user, category_ids=category_ids):
+        left = CategoryPolicy.words_left(user=user, category=category)
+        wanted = count if left is None else min(count, left)
+        words += word_list_for_taboo(user=user, category=category, count=wanted)
+    if not words:
+        raise ApplicationError("Odabrane kategorije nemaju riječi za Taboo. Odaberi drugu.")
+    secrets.SystemRandom().shuffle(words)
+    words.sort(key=lambda word: word.times_drawn)  # stable: random among the equally often drawn
+    words = words[:count]
+    WordDraw.objects.bulk_create([WordDraw(user=user, word=word) for word in words])
+    return words
 
 
 @transaction.atomic

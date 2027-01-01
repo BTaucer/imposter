@@ -8,12 +8,12 @@ import { plural } from "@/lib/plural"
 
 /* The controls of a game's settings, the same on one phone and in an online room. */
 
-export function Stepper({ label, value, min, max, disabled, onChange }: { label: string; value: number; min: number; max: number; disabled?: boolean; onChange: (v: number) => void }) {
+export function Stepper({ label, value, min, max, step = 1, disabled, onChange }: { label: string; value: number; min: number; max: number; step?: number; disabled?: boolean; onChange: (v: number) => void }) {
   return (
     <div className="step" role="group" aria-label={label}>
-      <button aria-label="−" disabled={disabled || value <= min} onClick={() => onChange(value - 1)}>−</button>
+      <button aria-label="−" disabled={disabled || value <= min} onClick={() => onChange(value - step)}>−</button>
       <output>{value}</output>
-      <button aria-label="+" disabled={disabled || value >= max} onClick={() => onChange(value + 1)}>+</button>
+      <button aria-label="+" disabled={disabled || value >= max} onClick={() => onChange(value + step)}>+</button>
     </div>
   )
 }
