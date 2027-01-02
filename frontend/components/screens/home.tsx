@@ -1,8 +1,9 @@
 import Link from "next/link"
 import { type ReactNode, useEffect, useState } from "react"
 import { AccountButton, type Auth } from "@/components/account"
-import { AliasRulesButton } from "@/components/alias/rules"
+import { GuessRulesButton } from "@/components/guess/rules"
 import { CrowdScene } from "@/components/pawn"
+import { TrioRulesButton } from "@/components/trio/rules"
 import { GAMES, type GameInfo, type Opening } from "@/lib/games"
 import { SITE_NAME } from "@/lib/site"
 import { SLOGANS } from "@/lib/slogans"
@@ -11,7 +12,7 @@ import { SLOGANS } from "@/lib/slogans"
 type Props = { auth: Auth; waiting: boolean; onOpen: (opening: Opening) => void; onSignIn: () => void; onLogout: () => void }
 
 /** The rules of the games that have no page for them. */
-const RULES_DIALOGS: Record<string, ReactNode> = { alias: <AliasRulesButton /> }
+const RULES_DIALOGS: Record<string, ReactNode> = { guess: <GuessRulesButton />, trio: <TrioRulesButton /> }
 
 /** One game: what it is, its ways to play and its rules. */
 function GameCard({ game, waiting, onOpen }: { game: GameInfo; waiting: boolean; onOpen: (opening: Opening) => void }) {

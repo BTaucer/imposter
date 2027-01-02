@@ -17,7 +17,6 @@ def test_makes_the_user_an_admin_ignoring_case() -> None:
     user.refresh_from_db()
     other.refresh_from_db()
     assert (user.role, other.role) == (User.Role.ADMIN, User.Role.BASIC)
-    assert user.is_staff and not other.is_staff
 
 
 def test_fails_for_somebody_who_never_signed_in() -> None:

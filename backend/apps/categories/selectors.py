@@ -1,6 +1,6 @@
 from collections.abc import Iterable
 
-from django.db.models import Count, Exists, IntegerField, OuterRef, Prefetch, QuerySet, Subquery
+from django.db.models import Count, Exists, F, Func, IntegerField, OuterRef, Prefetch, QuerySet, Subquery
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -12,6 +12,9 @@ from apps.categories.models import (
     ForbiddenWordQuerySet,
     Hint,
     HintQuerySet,
+    TrioCard,
+    TrioCardQuerySet,
+    TrioCardWord,
     Word,
     WordDraw,
     WordDrawQuerySet,
@@ -28,8 +31,14 @@ def category_list_all() -> CategoryQuerySet:
 
 
 def category_list_all_with_word_count() -> CategoryQuerySet:
-    """Every category with its number of words as `word_count`. For the admin."""
-    return category_list_all().annotate(word_count=Count("words"))
+    """Every category with its number of words as `word_count`, and of active ones as `active_word_count`.
+
+    For the admin.
+    """
+    return category_list_all().annotate(
+        word_count=_count_per(word_list_all(), "category"),
+        active_word_count=_count_per(word_list_all().active(), "category"),
+    )
 
 
 def category_list(*, user: User | None) -> CategoryQuerySet:
@@ -53,14 +62,21 @@ def word_list_all() -> WordQuerySet:
 
 
 def word_list_all_with_counts() -> WordQuerySet:
-    """Every word with `initial_hint_count`, `suggested_hint_count` and `initial_forbidden_word_count`.
+    """Every word with its category and `initial_hint_count`, `suggested_hint_count`,
+    `initial_forbidden_word_count`, `suggested_forbidden_word_count` and `draw_count` (own draws).
 
     For the admin.
     """
-    return word_list_all().annotate(
-        initial_hint_count=_count_per(hint_list_all().initial(), "word"),
-        suggested_hint_count=_count_per(hint_list_all().suggested(), "word"),
-        initial_forbidden_word_count=_count_per(forbidden_word_list_all().initial(), "word"),
+    return (
+        word_list_all()
+        .select_related("category")
+        .annotate(
+            initial_hint_count=_count_per(hint_list_all().initial(), "word"),
+            suggested_hint_count=_count_per(hint_list_all().suggested(), "word"),
+            initial_forbidden_word_count=_count_per(forbidden_word_list_all().initial(), "word"),
+            suggested_forbidden_word_count=_count_per(forbidden_word_list_all().suggested(), "word"),
+            draw_count=_count_per(word_draw_list_all().own(), "word"),
+        )
     )
 
 
@@ -93,11 +109,6 @@ def word_drawn_get(*, user: User, word_id: int) -> Word | None:
 def word_feedback_list_all() -> QuerySet[WordFeedback]:
     """All feedback. For staff."""
     return WordFeedback.objects.all()
-
-
-def word_feedback_list_all_with_hints() -> QuerySet[WordFeedback]:
-    """All feedback, each word with its `initial_hints`. For the admin."""
-    return word_feedback_list_all().prefetch_related(_initial_hints("word__hints", "pk"))
 
 
 def word_draw_list_all() -> WordDrawQuerySet:
@@ -160,3 +171,36 @@ def word_list_for_cards(*, user: User, category: Category, count: int, forbidden
         initial = forbidden_word_list_all().initial().order_by("?")
         words = words.prefetch_related(Prefetch("forbidden_words", queryset=initial, to_attr="initial_forbidden_words"))
     return list(words[:count])
+
+
+def trio_card_list_all() -> TrioCardQuerySet:
+    """Every Sveta Trojka card, inactive ones included. For staff editing and for drawing."""
+    return TrioCard.objects.all()
+
+
+def trio_card_words_prefetch() -> Prefetch:
+    """A card's `words` in order, each with its word."""
+    return Prefetch("words", queryset=TrioCardWord.objects.select_related("word").order_by("position"))
+
+
+def trio_card_list_for_draw(*, user: User, category: Category, count: int) -> list[TrioCard]:
+    """Up to `count` random playable cards of the category, those whose words the user got least often first.
+
+    Each has its `times_drawn` and its `words` in order.
+    """
+    drawn = (
+        word_draw_list(user=user)
+        .filter(word__trio_card_words__card=OuterRef("pk"))
+        .order_by()
+        .annotate(n=Func(F("pk"), function="COUNT"))
+        .values("n")
+    )
+    cards = (
+        trio_card_list_all()
+        .playable()
+        .filter(category=category)
+        .annotate(times_drawn=Coalesce(Subquery(drawn, output_field=IntegerField()), 0))
+        .order_by("times_drawn", "?")
+        .prefetch_related(trio_card_words_prefetch())
+    )
+    return list(cards[:count])

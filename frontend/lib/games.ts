@@ -1,14 +1,15 @@
 /** The games on the home screen. Adding one is an entry here, its component, and how `components/game.tsx` opens it. */
-import { MIN_MEMBERS, MIN_TEAMS } from "./alias"
 import { MAX_PLAYERS, MIN_PLAYERS } from "./game"
 import { RULES_PATH } from "./site"
+import { MIN_MEMBERS, MIN_TEAMS } from "./teams"
 
-/** The names of the games. Renaming one is a change of its line. */
-export const IMPOSTER_NAME = "Imposter"
-export const ALIAS_NAME = "Alias"
+/** The names of the games, not of the site. Renaming one is a change of its line. */
+export const IMPOSTER_NAME = "Uljez"
+export const GUESS_NAME = "Pogađaj"
+export const TRIO_NAME = "Sveta Trojka"
 
-/** What a button on a game's card opens: Imposter on one phone, an online room, or Alias. */
-export type Opening = "local" | "online" | "alias"
+/** What a button on a game's card opens: Uljez on one phone, an online room, Pogađaj or Sveta Trojka. */
+export type Opening = "local" | "online" | "guess" | "trio"
 
 export type GameInfo = {
   id: string
@@ -21,6 +22,8 @@ export type GameInfo = {
   rulesPath: string | null
 }
 
+const inTeams = `Od ${MIN_TEAMS * MIN_MEMBERS} igrača, u ekipama`
+
 export const GAMES: GameInfo[] = [
   {
     id: "imposter",
@@ -31,11 +34,19 @@ export const GAMES: GameInfo[] = [
     rulesPath: RULES_PATH,
   },
   {
-    id: "alias",
-    name: ALIAS_NAME,
+    id: "guess",
+    name: GUESS_NAME,
     tagline: "Objasni riječ svojoj ekipi prije nego što istekne vrijeme.",
-    players: `Od ${MIN_TEAMS * MIN_MEMBERS} igrača, u ekipama`,
-    ways: [{ opens: "alias", label: "Igraj" }],
+    players: inTeams,
+    ways: [{ opens: "guess", label: "Igraj" }],
+    rulesPath: null,
+  },
+  {
+    id: "trio",
+    name: TRIO_NAME,
+    tagline: "Tri riječi u potezu: objasni, nacrtaj ili pokaži. Kapetani se klade.",
+    players: inTeams,
+    ways: [{ opens: "trio", label: "Igraj" }],
     rulesPath: null,
   },
 ]

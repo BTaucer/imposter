@@ -8,8 +8,10 @@ export type CategoryAccess = "open" | "used_up" | "locked"
 export type Category = { id: number; name: string; icon: string; required_role: Role; access: CategoryAccess; words_left: number | null }
 /** `hints` come in a random order, one for each impostor to get. `round_id` names this draw in feedback; rounds saved before it existed do not have one. */
 export type DrawnWord = { id: number; category: number; text: string; hints: string[]; round_id: string }
-/** A word to explain in Alias, with the five words that may not be said; none when they were not asked for. */
-export type AliasCard = { id: number; text: string; forbidden: string[] }
+/** A word to explain in Pogađaj, with the five words that may not be said; none when they were not asked for. */
+export type Card = { id: number; text: string; forbidden: string[] }
+/** A turn of Sveta Trojka: three words, each with how it is given, in order, the easiest first. */
+export type TrioCard = { id: number; category: number; words: { id: number; text: string; method: "explain" | "draw" | "act" }[] }
 export type Rating = "up" | "down"
 export type FeedbackRequest = { word: number; round_id: string; rating: Rating; comment: string }
 
@@ -31,7 +33,7 @@ export class ApiError extends Error {
 
 export const NETWORK_ERROR = "Nema veze s poslužiteljem. Provjeri internet i pokušaj ponovno."
 
-const csrfToken = () => document.cookie.match(/(?:^|; )imposter_csrf=([^;]*)/)?.[1] ?? ""
+export const csrfToken = () => document.cookie.match(/(?:^|; )imposter_csrf=([^;]*)/)?.[1] ?? ""
 
 async function request<T>(path: string, body?: unknown, keepalive = false): Promise<T> {
   let response: Response
@@ -63,7 +65,9 @@ export const api = {
   drawWord: (categories: number[]) => request<DrawnWord>("/api/words/draw/", { categories }),
   /** Up to `count` cards; fewer when the words or the daily limits run out. */
   drawCards: (categories: number[], count: number, forbidden: boolean) =>
-    request<AliasCard[]>("/api/words/cards/", { categories, count, forbidden }),
+    request<Card[]>("/api/words/cards/", { categories, count, forbidden }),
+  /** Up to `count` (1 to 10) cards of Sveta Trojka; fewer when they or the daily limits run out. */
+  drawTrioCards: (categories: number[], count: number) => request<TrioCard[]>("/api/trio/cards/", { categories, count }),
   // Kept alive: it may be sent while the page is being left.
   sendFeedback: (feedback: FeedbackRequest) => request<void>("/api/words/feedback/", feedback, true),
   recordRound: (record: RoundRecord) => request<unknown>("/api/games/rounds/", record, true),

@@ -1,6 +1,7 @@
 from uuid import UUID
 
-from django.db.models import Count, Prefetch, QuerySet, Sum
+from django.db.models import Count, IntegerField, OuterRef, Prefetch, QuerySet, Subquery, Sum
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 
 from apps.games.models import Ballot, Game, GamePlayer, Round, RoundPlayer, Vote
@@ -57,11 +58,13 @@ def vote_list_all() -> QuerySet[Vote]:
 
 
 def game_list_all_with_counts() -> QuerySet[Game]:
-    """Every game with `player_count` and `round_count`. For the admin."""
+    """Every game with its owner, its players by seat and `round_count`. For the admin."""
+    rounds = round_list_all().filter(game=OuterRef("pk")).order_by().values("game").annotate(n=Count("pk"))
     return (
         game_list_all()
         .select_related("owner")
-        .annotate(player_count=Count("players", distinct=True), round_count=Count("rounds", distinct=True))
+        .prefetch_related(Prefetch("players", queryset=game_player_list_all().order_by("seat")))
+        .annotate(round_count=Coalesce(Subquery(rounds.values("n"), output_field=IntegerField()), 0))
     )
 
 

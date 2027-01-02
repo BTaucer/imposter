@@ -45,7 +45,7 @@ and keeps the points; each phone is sent only what its player may see. The flow 
 are in [docs/online.md](docs/online.md) (in Croatian).
 
 Finished rounds are stored as described below; a cancelled one, or one the host skipped, is not. Admins see the rooms,
-without words or roles, at `/api/admin/` under Rooms. Room requests are limited per user;
+without words or roles, in the admin under Rooms, and can close one. Room requests are limited per user;
 the counts are kept in the database, so all server processes share them.
 
 ## Alias
@@ -78,7 +78,7 @@ Croatian).
   same round again changes nothing.
 - `POST /api/games/<key>/finish/` marks the game as over.
 
-Admins can read and delete games at `/api/admin/` under Games. Deleting a user deletes
+Admins can read and delete games in the admin under Games. Deleting a user deletes
 the games they entered.
 
 ## Roles
@@ -94,15 +94,15 @@ category names the lowest role that may play it:
 
 A basic category may have a daily limit, in words a day for each basic user; empty means
 no limit. Premium and admin users never have one. A category added by staff requires
-Basic until changed. Admins also get the admin at `<APP_URL>/api/admin/`.
+Basic until changed. Admins also get the admin at `<APP_URL>/admin`, whose API is [docs/manage-api.md](docs/manage-api.md).
 
-An admin changes roles at `/api/admin/` under Users, and can also deactivate or delete
+An admin changes roles in the admin under Users, and can also deactivate or delete
 accounts, but not demote, deactivate or delete their own. The first admin comes from the
 command below. A deactivated account cannot sign in.
 
 ## Editing categories and words
 
-`<APP_URL>/api/admin/`: a category's name, icon, required role, daily limit and order, and its words
+`<APP_URL>/admin`: a category's name, icon, required role, daily limit and order, and its words
 with their hints; what players thought of them (word feedback) is listed there too. To make the first admin, they sign in to the game once, then:
 
 ```sh
@@ -111,7 +111,7 @@ docker compose exec imposter-backend python manage.py users_make_admin someone@g
 
 A word can have several hints, and every impostor in a round gets a different one (they
 repeat only when there are more impostors than hints). Hints are added and edited on the
-word's page, and `/api/admin/` under Hints lists all of them. A hint has one of two statuses:
+word's page, and the admin's Hints page lists all of them. A hint has one of two statuses:
 
 - **Initial**: used in the game.
 - **Suggested**: waiting for approval, never shown to players.
@@ -150,7 +150,7 @@ when the frontend is built, so rebuild it after changing `APP_URL`.
 
 - `backend/`: Django. `apps/users` (Google sign-in), `apps/categories` (categories,
   words, who may play what), `apps/games` (stored games and scoring; `scoring.py` holds
-  the rules), `apps/rooms` (online rooms).
+  the rules), `apps/rooms` (online rooms), `apps/manage` (the admin's API; no models).
   Layers: APIs → services (writes) → selectors (reads) → models.
 - `frontend/`: Next.js. `lib/game.ts` holds the rules of the game, `components/screens`
   one file per screen, with its texts written in place (Croatian only).

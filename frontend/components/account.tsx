@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useState } from "react"
 import { LOGIN_URL, type Role, type User, api } from "@/lib/api"
 import { GoogleLogo, Icon, PERSON } from "./icons"
@@ -75,8 +76,7 @@ export function AccountButton({ auth, onSignIn, onLogout }: Props) {
           </p>
           {error && <p className="err" role="alert">{error}</p>}
           <button className="btn" onClick={logout}>Odjavi se</button>
-          {/* A plain link: the admin is Django's, outside this app. */}
-          {user.role === "admin" && <a className="txt" href="/api/admin/">Administracija</a>}
+          {user.role === "admin" && <Link className="txt" href="/admin">Administracija</Link>}
           <button className="txt" onClick={() => setOpen(false)}>Zatvori</button>
         </Modal>
       )}

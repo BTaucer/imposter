@@ -40,7 +40,7 @@ class Hint(BaseModel):
                 "word",
                 Lower("text"),
                 name="hint_unique_in_word",
-                violation_error_message="This word already has this hint.",
+                violation_error_message="Ova riječ već ima taj trag.",
             ),
         ]
 

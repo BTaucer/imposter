@@ -43,7 +43,7 @@ class ForbiddenWord(BaseModel):
                 "word",
                 Lower("text"),
                 name="forbidden_word_unique_in_word",
-                violation_error_message="This word already has this forbidden word.",
+                violation_error_message="Ova riječ već ima tu zabranjenu riječ.",
             ),
         ]
 

@@ -61,7 +61,7 @@ class GoogleLoginCallbackView(View):
 
         login(request, user)
         if to_admin:
-            return HttpResponseRedirect(f"{settings.APP_URL}/api/admin/")
+            return HttpResponseRedirect(f"{settings.APP_URL}/admin")
         return _back_to_app()
 
 

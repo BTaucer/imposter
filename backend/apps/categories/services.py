@@ -5,15 +5,29 @@ from uuid import UUID
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import Max
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from apps.categories.models import Category, ForbiddenWord, Hint, Word, WordDraw, WordFeedback
+from apps.categories.models import (
+    WORDS_PER_TRIO_CARD,
+    Category,
+    ForbiddenWord,
+    Hint,
+    TrioCard,
+    TrioCardWord,
+    Word,
+    WordDraw,
+    WordFeedback,
+)
 from apps.categories.policies import CategoryAccess, CategoryPolicy, ContentPolicy
 from apps.categories.selectors import (
     category_list_all,
     category_list_with_usage,
     forbidden_word_list_all,
     hint_list_all,
+    trio_card_list_all,
+    trio_card_list_for_draw,
     word_feedback_list_all,
     word_get,
     word_list_all,
@@ -28,6 +42,7 @@ from apps.users.selectors import user_lock
 
 
 FEEDBACK_REFUSED = "Ovu rundu nije moguće ocijeniti."
+NO_TRIO_CARDS = "Odabrane kategorije nemaju kartica za Svetu Trojku. Odaberi drugu."
 
 
 def _open_categories(*, user: User, category_ids: list[int]) -> list[Category]:
@@ -58,15 +73,19 @@ def word_draw(*, user: User, category_ids: list[int], others: Sequence[User] = (
     user = user_lock(user=user)  # two taps at once must not both pass the limit
     category = secrets.choice(_open_categories(user=user, category_ids=category_ids))
     word = _word_or_error(word_next_for_players(players=[user, *others], category=category))
+    imposter = WordDraw.Game.IMPOSTER
     WordDraw.objects.bulk_create(
-        [WordDraw(user=user, word=word), *(WordDraw(user=other, word=word, own=False) for other in others)]
+        [
+            WordDraw(user=user, word=word, game=imposter),
+            *(WordDraw(user=other, word=word, own=False, game=imposter) for other in others),
+        ]
     )
     return word
 
 
 @transaction.atomic
 def card_draw(*, user: User, category_ids: list[int], count: int, forbidden: bool) -> list[Word]:
-    """Draw words for up to `count` Alias cards, from all the chosen categories together.
+    """Draw words for up to `count` Pogađaj cards, from all the chosen categories together.
 
     Each counts against its category's daily limit, like the word of an Imposter round.
     There are fewer when the words or the limits run out. With `forbidden`, only words
@@ -83,8 +102,35 @@ def card_draw(*, user: User, category_ids: list[int], count: int, forbidden: boo
     secrets.SystemRandom().shuffle(words)
     words.sort(key=lambda word: word.times_drawn)  # stable: random among the equally often drawn
     words = words[:count]
-    WordDraw.objects.bulk_create([WordDraw(user=user, word=word) for word in words])
+    WordDraw.objects.bulk_create([WordDraw(user=user, word=word, game=WordDraw.Game.GUESS) for word in words])
     return words
+
+
+@transaction.atomic
+def trio_card_draw(*, user: User, category_ids: list[int], count: int) -> list[TrioCard]:
+    """Draw up to `count` Sveta Trojka cards from all the chosen categories together.
+
+    Each of a card's three words is a draw that counts against the category's daily limit,
+    so a card needs three words left in it.
+    """
+    user = user_lock(user=user)
+    cards: list[TrioCard] = []
+    for category in _open_categories(user=user, category_ids=category_ids):
+        left = CategoryPolicy.words_left(user=user, category=category)
+        wanted = count if left is None else min(count, left // WORDS_PER_TRIO_CARD)
+        if wanted:
+            cards += trio_card_list_for_draw(user=user, category=category, count=wanted)
+    if not cards:
+        raise ApplicationError(NO_TRIO_CARDS)
+    secrets.SystemRandom().shuffle(cards)
+    cards.sort(key=lambda card: card.times_drawn)  # stable: random among the equally often drawn
+    cards = cards[:count]
+    WordDraw.objects.bulk_create(
+        WordDraw(user=user, word=row.word, game=WordDraw.Game.TRIO, trio_card=card)
+        for card in cards
+        for row in card.words.all()
+    )
+    return cards
 
 
 @transaction.atomic
@@ -132,14 +178,25 @@ def word_feedback_delete(*, user: User, feedback_ids: list[int]) -> None:
 
 def _check_can_manage(*, user: User) -> None:
     if not ContentPolicy.can_manage(user=user):
-        raise PermissionDenied("Only staff can edit categories and words.")
+        raise PermissionDenied("Only admins can edit categories and words.")
 
 
 @transaction.atomic
 def category_create(
-    *, user: User, name: str, icon: str, required_role: str, daily_limit: int | None, position: int, active: bool
+    *,
+    user: User,
+    name: str,
+    icon: str,
+    required_role: str,
+    daily_limit: int | None,
+    active: bool,
+    position: int | None = None,
 ) -> Category:
+    """Without a `position`, the category goes after all the others."""
     _check_can_manage(user=user)
+    if position is None:
+        last = category_list_all().aggregate(last=Max("position"))["last"]
+        position = 0 if last is None else last + 1
     category = Category(
         name=name,
         icon=icon,
@@ -156,12 +213,26 @@ def category_create(
 @transaction.atomic
 def category_update(*, user: User, category_id: int, data: dict[str, Any]) -> Category:
     _check_can_manage(user=user)
-    category = category_list_all().select_for_update().get(pk=category_id)
+    category = get_object_or_404(category_list_all().select_for_update(), pk=category_id)
     for field, value in data.items():
         setattr(category, field, value)
     category.full_clean()
     category.save()
     return category
+
+
+@transaction.atomic
+def category_order(*, user: User, category_ids: list[int]) -> None:
+    """Put every category in the given order. The list must name each of them once."""
+    _check_can_manage(user=user)
+    categories = {category.pk: category for category in category_list_all().select_for_update()}
+    if len(category_ids) != len(set(category_ids)) or set(category_ids) != categories.keys():
+        raise ApplicationError("Poredak mora navesti svaku kategoriju točno jednom.")
+    now = timezone.now()
+    for position, category_id in enumerate(category_ids):
+        categories[category_id].position = position
+        categories[category_id].updated_at = now
+    category_list_all().bulk_update(categories.values(), ["position", "updated_at"])
 
 
 @transaction.atomic
@@ -181,9 +252,32 @@ def word_create(*, user: User, category: Category, text: str, active: bool) -> W
 
 
 @transaction.atomic
+def word_bulk_create(*, user: User, category: Category, texts: list[str]) -> tuple[list[Word], list[str]]:
+    """Add many words at once, without hints. Returns the new words and the texts skipped.
+
+    A text is skipped when it is empty or the category already has it, in any letter case.
+    """
+    _check_can_manage(user=user)
+    category = get_object_or_404(category_list_all().select_for_update(), pk=category.pk)
+    taken = {text.lower() for text in word_list_all().filter(category=category).values_list("text", flat=True)}
+    new: list[Word] = []
+    skipped: list[str] = []
+    for text in texts:
+        cleaned = text.strip()
+        if not cleaned or cleaned.lower() in taken:
+            skipped.append(text)
+            continue
+        taken.add(cleaned.lower())
+        word = Word(category=category, text=cleaned, active=True)
+        word.full_clean()
+        new.append(word)
+    return Word.objects.bulk_create(new), skipped
+
+
+@transaction.atomic
 def word_update(*, user: User, word_id: int, data: dict[str, Any]) -> Word:
     _check_can_manage(user=user)
-    word = word_list_all().select_for_update().get(pk=word_id)
+    word = get_object_or_404(word_list_all().select_for_update(), pk=word_id)
     for field, value in data.items():
         setattr(word, field, value)
     word.full_clean()
@@ -209,7 +303,7 @@ def hint_create(*, user: User, word: Word, text: str, status: str) -> Hint:
 @transaction.atomic
 def hint_update(*, user: User, hint_id: int, data: dict[str, Any]) -> Hint:
     _check_can_manage(user=user)
-    hint = hint_list_all().select_for_update().get(pk=hint_id)
+    hint = get_object_or_404(hint_list_all().select_for_update(), pk=hint_id)
     for field, value in data.items():
         setattr(hint, field, value)
     hint.full_clean()
@@ -243,7 +337,7 @@ def forbidden_word_create(*, user: User, word: Word, text: str, status: str) -> 
 @transaction.atomic
 def forbidden_word_update(*, user: User, forbidden_word_id: int, data: dict[str, Any]) -> ForbiddenWord:
     _check_can_manage(user=user)
-    forbidden_word = forbidden_word_list_all().select_for_update().get(pk=forbidden_word_id)
+    forbidden_word = get_object_or_404(forbidden_word_list_all().select_for_update(), pk=forbidden_word_id)
     for field, value in data.items():
         setattr(forbidden_word, field, value)
     forbidden_word.full_clean()
@@ -263,3 +357,64 @@ def forbidden_word_use(*, user: User, forbidden_word_ids: list[int]) -> int:
     _check_can_manage(user=user)
     suggested = forbidden_word_list_all().suggested().filter(pk__in=forbidden_word_ids)
     return suggested.update(status=ForbiddenWord.Status.INITIAL, updated_at=timezone.now())
+
+
+def _trio_card_check(*, category: Category, words: list[dict[str, Any]]) -> None:
+    """`words` are `{"word": Word, "method": str}`, from the easiest to the hardest."""
+    if len(words) != WORDS_PER_TRIO_CARD:
+        raise ApplicationError("Kartica mora imati točno tri riječi.")
+    if len({item["word"].pk for item in words}) != WORDS_PER_TRIO_CARD:
+        raise ApplicationError("Riječi na kartici moraju biti različite.")
+    if any(item["word"].category_id != category.pk for item in words):
+        raise ApplicationError("Riječi na kartici moraju biti iz njezine kategorije.")
+
+
+def _trio_card_words_set(*, card: TrioCard, words: list[dict[str, Any]]) -> None:
+    card.words.all().delete()
+    rows = [
+        TrioCardWord(card=card, position=position, word=item["word"], method=item["method"])
+        for position, item in enumerate(words, start=1)
+    ]
+    for row in rows:
+        row.full_clean(exclude=["card"])
+    TrioCardWord.objects.bulk_create(rows)
+
+
+@transaction.atomic
+def trio_card_create(*, user: User, category: Category, words: list[dict[str, Any]], active: bool = True) -> TrioCard:
+    """A Sveta Trojka card of three different words of `category`, from the easiest to the hardest."""
+    _check_can_manage(user=user)
+    _trio_card_check(category=category, words=words)
+    card = TrioCard(category=category, active=active)
+    card.full_clean()
+    card.save()
+    _trio_card_words_set(card=card, words=words)
+    return card
+
+
+@transaction.atomic
+def trio_card_update(*, user: User, card_id: int, data: dict[str, Any]) -> TrioCard:
+    """Change any of `category`, `active` and `words`; the words must fit the category afterwards."""
+    _check_can_manage(user=user)
+    card = get_object_or_404(trio_card_list_all().select_for_update(), pk=card_id)
+    category = data.get("category", card.category)
+    words = data.get("words")
+    if words is None:
+        rows = card.words.select_related("word").order_by("position")
+        current = [{"word": row.word, "method": row.method} for row in rows]
+        _trio_card_check(category=category, words=current)
+    else:
+        _trio_card_check(category=category, words=words)
+    card.category = category
+    card.active = data.get("active", card.active)
+    card.full_clean()
+    card.save()
+    if words is not None:
+        _trio_card_words_set(card=card, words=words)
+    return card
+
+
+@transaction.atomic
+def trio_card_delete(*, user: User, card_ids: list[int]) -> None:
+    _check_can_manage(user=user)
+    trio_card_list_all().filter(pk__in=card_ids).delete()

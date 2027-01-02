@@ -45,15 +45,3 @@ class User(BaseModel, AbstractBaseUser):
 
     def get_short_name(self) -> str:
         return self.name or self.email
-
-    @property
-    def is_staff(self) -> bool:
-        """May use the Django admin, which asks for this name."""
-        return self.role == self.Role.ADMIN
-
-    # What the admin asks. Admins may do everything in it; there are no finer permissions.
-    def has_perm(self, perm: str, obj: object | None = None) -> bool:
-        return self.is_active and self.is_staff
-
-    def has_module_perms(self, app_label: str) -> bool:
-        return self.is_active and self.is_staff

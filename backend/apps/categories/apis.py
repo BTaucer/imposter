@@ -7,13 +7,14 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from apps.categories.models import FORBIDDEN_PER_CARD, Category, Word, WordFeedback
+from apps.categories.models import FORBIDDEN_PER_CARD, Category, TrioCard, Word, WordFeedback
 from apps.categories.policies import CategoryPolicy
 from apps.categories.selectors import category_list_with_usage
-from apps.categories.services import card_draw, word_draw, word_feedback_save
+from apps.categories.services import card_draw, trio_card_draw, word_draw, word_feedback_save
 
 MAX_ID = 2**63 - 1
 MAX_CARDS = 30
+MAX_TRIO_CARDS = 10
 
 
 class CategoryListApi(APIView):
@@ -84,6 +85,37 @@ class CardDrawApi(APIView):
             user=request.user, category_ids=data["categories"], count=data["count"], forbidden=data["forbidden"]
         )
         return Response(self.OutputSerializer(words, many=True).data)
+
+
+class TrioCardWordOutputSerializer(serializers.Serializer):
+    """One word of a Sveta Trojka card: the word's id and text, and how to show it."""
+
+    id = serializers.IntegerField(source="word_id")
+    text = serializers.CharField(source="word.text")
+    method = serializers.CharField()
+
+
+class TrioCardDrawApi(APIView):
+    class InputSerializer(serializers.Serializer):
+        categories = serializers.ListField(
+            child=serializers.IntegerField(min_value=1, max_value=MAX_ID), max_length=100
+        )
+        count = serializers.IntegerField(min_value=1, max_value=MAX_TRIO_CARDS)
+
+    class OutputSerializer(serializers.Serializer):
+        id = serializers.IntegerField()
+        category = serializers.IntegerField(source="category_id")
+        words = serializers.SerializerMethodField()
+
+        def get_words(self, card: TrioCard) -> list[dict]:
+            return TrioCardWordOutputSerializer(card.words.all(), many=True).data
+
+    def post(self, request: Request) -> Response:
+        serializer = self.InputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        cards = trio_card_draw(user=request.user, category_ids=data["categories"], count=data["count"])
+        return Response(self.OutputSerializer(cards, many=True).data)
 
 
 class WordFeedbackApi(APIView):

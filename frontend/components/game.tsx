@@ -1,16 +1,17 @@
 "use client"
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react"
-import { forgetAlias } from "@/lib/alias"
 import { ApiError, type Category, NETWORK_ERROR, api } from "@/lib/api"
 import { type Action, duplicateName, initialGame, isScored, newGameKey, pickImposters, playerName, reducer, selectedCategories } from "@/lib/game"
 import type { Opening } from "@/lib/games"
+import { forgetGuess } from "@/lib/guess"
 import { flush, queueFinish, queueRound, setOwner } from "@/lib/outbox"
 import { recall, remember } from "@/lib/online-memory"
 import { cleanCode } from "@/lib/room"
 import { loadGame, saveGame } from "@/lib/storage"
+import { forgetTrio } from "@/lib/trio"
 import { type Auth, SignInModal, signedInUser } from "./account"
-import { AliasGame } from "./alias/alias"
+import { GuessGame } from "./guess/guess"
 import { CLOSE, Icon } from "./icons"
 import { Modal } from "./modal"
 import { OnlineGame } from "./online/online"
@@ -21,8 +22,13 @@ import { GuessScreen } from "./screens/guess"
 import { PassScreen } from "./screens/pass"
 import { SetupScreen } from "./screens/setup"
 import { ResultScreen, VoteScreen } from "./screens/vote"
+import { TrioGame } from "./trio/trio"
 
 const IN_ROUND = ["pass", "discuss", "vote", "result", "guess"]
+/** The team games, each opened over the rest like the online game, and remembered in this tab through signing in. */
+type TeamGameId = "guess" | "trio"
+type Open = "online" | TeamGameId
+const TEAM_GAME_KEYS = { guess: "imposter-guess", trio: "imposter-trio" } as const
 /** Keyed by the `?login=` value the backend redirects back with. */
 const LOGIN_PROBLEMS: Record<string, string> = {
   failed: "Google prijava nije uspjela. Pokušaj ponovno.",
@@ -50,8 +56,8 @@ export function Game() {
   const [busy, setBusy] = useState(false)
   const drawing = useRef(false)
   const [loginProblem, setLoginProblem] = useState("")
-  /** The game open over the one-phone Imposter, which waits behind it, untouched. */
-  const [open, setOpen] = useState<"online" | "alias" | null>(null)
+  /** The game open over the one-phone Uljez, which waits behind it, untouched. */
+  const [open, setOpen] = useState<Open | null>(null)
   /** Set while the quit dialog is open; `resume` tells whether the clock was running. */
   const [quitting, setQuitting] = useState<{ resume: boolean } | null>(null)
 
@@ -118,7 +124,8 @@ export function Game() {
 
     // An invitation, or a room this tab was in, opens the online game, after signing in if need be.
     if (recall("imposter-invite") || recall("imposter-online")) void openOnline()
-    else if (recall("imposter-alias")) void openAlias()
+    else if (recall("imposter-guess")) void openTeamGame("guess")
+    else if (recall("imposter-trio")) void openTeamGame("trio")
     else {
       void askUser().then(async (user) => {
         if (!signedInUser(user)) return
@@ -182,7 +189,7 @@ export function Game() {
     setQuitting(null)
     rawDispatch({ type: "pauseClock", now: Date.now() })
     if (open === "online") setSignIn({ retry: () => void openOnline() })
-    else if (open === "alias") setSignIn({ retry: () => void openAlias() })
+    else if (open === "guess" || open === "trio") setSignIn({ retry: () => void openTeamGame(open) })
     else if (game.screen !== "home") setSignIn({})
   }, [auth])
 
@@ -203,16 +210,22 @@ export function Game() {
   }
   const openSetup = () => whenSignedIn(() => dispatch({ type: "show", screen: "setup" }))
   const openOnline = () => whenSignedIn(() => setOpen("online"))
-  const openAlias = () => {
+  const openTeamGame = (id: TeamGameId) => {
     // Before signing in, which leaves the page and comes back.
-    remember("imposter-alias", "1")
-    return whenSignedIn(() => setOpen("alias"))
+    remember(TEAM_GAME_KEYS[id], "1")
+    return whenSignedIn(() => setOpen(id))
   }
   /** What each button on the home screen opens. */
-  const openings: Record<Opening, () => void> = { local: openSetup, online: openOnline, alias: openAlias }
-  const closeAlias = () => {
-    remember("imposter-alias", null)
-    setOpen((was) => (was === "alias" ? null : was))
+  const openings: Record<Opening, () => void> = {
+    local: openSetup,
+    online: openOnline,
+    guess: () => openTeamGame("guess"),
+    trio: () => openTeamGame("trio"),
+  }
+  const closeTeamGames = () => {
+    remember("imposter-guess", null)
+    remember("imposter-trio", null)
+    setOpen((was) => (was === "guess" || was === "trio" ? null : was))
   }
   const closeOnline = () => {
     remember("imposter-online", null)
@@ -283,8 +296,9 @@ export function Game() {
   const loggedOut = () => {
     finishGame()
     closeOnline()
-    closeAlias()
-    forgetAlias()
+    closeTeamGames()
+    forgetGuess()
+    forgetTrio()
     setOwner(null)
     setAuth(null)
     dispatch({ type: "reset" })
@@ -306,14 +320,16 @@ export function Game() {
         />
       )
     }
-    if (open === "alias" && user) {
+    if ((open === "guess" || open === "trio") && user) {
+      const TeamGame = open === "guess" ? GuessGame : TrioGame
       return (
-        <AliasGame
+        <TeamGame
+          key={open}
           categories={categories}
           categoriesFailed={categoriesFailed}
           onLoadCategories={() => void loadCategories().catch(() => {})}
           onForbidden={askUser}
-          onClose={closeAlias}
+          onClose={closeTeamGames}
         />
       )
     }
@@ -397,7 +413,7 @@ export function Game() {
           onClose={() => {
             setSignIn(null)
             closeOnline()
-            closeAlias()
+            closeTeamGames()
           }}
         />
       )}

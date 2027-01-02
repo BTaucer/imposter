@@ -34,11 +34,9 @@ CSRF_TRUSTED_ORIGINS = [APP_URL]
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 INSTALLED_APPS = [
-    "apps.core.admin_config.ImposterAdminConfig",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
-    "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
     "apps.core",
@@ -46,6 +44,7 @@ INSTALLED_APPS = [
     "apps.categories",
     "apps.games",
     "apps.rooms",
+    "apps.manage",
 ]
 
 MIDDLEWARE = [
@@ -55,26 +54,10 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
-# Only the admin renders templates.
-TEMPLATES = [
-    {
-        "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "APP_DIRS": True,
-        "OPTIONS": {
-            "context_processors": [
-                "django.template.context_processors.request",
-                "django.contrib.auth.context_processors.auth",
-                "django.contrib.messages.context_processors.messages",
-            ],
-        },
-    },
-]
-
-# The admin's files, under /api like everything else Django serves.
+# Nothing of ours is static, but the image runs `collectstatic`. Under /api like everything Django serves.
 STATIC_URL = "/api/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STORAGES = {
@@ -138,7 +121,6 @@ CSRF_COOKIE_NAME = "imposter_csrf"  # read by the frontend, so not HttpOnly
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SECURE = IS_HTTPS
 X_FRAME_OPTIONS = "DENY"
-LOGOUT_REDIRECT_URL = f"{APP_URL}/"  # where leaving the admin ends
 
 GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", default="")
 GOOGLE_CLIENT_SECRET = env("GOOGLE_CLIENT_SECRET", default="")

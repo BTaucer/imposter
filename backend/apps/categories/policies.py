@@ -41,4 +41,4 @@ class ContentPolicy:
 
     @staticmethod
     def can_manage(*, user: User) -> bool:
-        return user.is_active and user.is_staff
+        return user.is_active and user.role == User.Role.ADMIN

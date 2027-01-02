@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from django.db.models import Count
 from rest_framework.test import APIClient
 
 from apps.categories.models import Category, ForbiddenWord, WordDraw
@@ -62,6 +63,13 @@ def test_cards_have_five_forbidden_words_and_are_recorded(client: APIClient, use
         assert set(card) == {"id", "text", "forbidden"}
         assert sorted(card["forbidden"]) == list(FORBIDDEN)
     assert set(WordDraw.objects.filter(user=user, own=True).values_list("word", flat=True)) == {c["id"] for c in cards}
+
+
+def test_a_draw_is_recorded_as_guess(client: APIClient, food: Category) -> None:
+    assert draw(client, 2, food).status_code == 200
+    assert client.post("/api/words/draw/", {"categories": [food.pk]}, format="json").status_code == 200
+    counts = dict(WordDraw.objects.values("game").annotate(n=Count("pk")).values_list("game", "n"))
+    assert counts == {"guess": 2, "imposter": 1}
 
 
 def test_without_forbidden_words_cards_have_none(client: APIClient, food: Category) -> None:

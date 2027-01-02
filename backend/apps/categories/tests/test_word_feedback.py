@@ -6,7 +6,6 @@ from typing import Any
 import pytest
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, connection
-from django.test import Client
 from rest_framework.test import APIClient
 
 from apps.categories.models import Category, Word, WordFeedback
@@ -18,7 +17,6 @@ from apps.users.services import user_delete
 pytestmark = pytest.mark.django_db
 
 URL = "/api/words/feedback/"
-ADMIN = "/api/admin/categories/wordfeedback/"
 
 
 @pytest.fixture
@@ -127,39 +125,6 @@ def test_throttled_after_120_an_hour(word: Word, player: APIClient) -> None:
     # Another user has their own count, and other endpoints have none.
     assert send(client_of(make_user()), word, uuid.uuid4()).status_code == 204
     assert client.get("/api/categories/").status_code == 200
-
-
-def test_admin_lists_newest_first_without_n_plus_one(
-    client: Client, word: Word, django_assert_num_queries: Any
-) -> None:
-    client.force_login(make_user("staff", staff=True))
-    for i in range(5):
-        other = make_word(word.category, f"w{i}", hints=("a", "b"))
-        WordFeedback.objects.create(
-            word=other, user=make_user(f"u{i}"), round_id=uuid.uuid4(), rating="down", comment=f"c{i}"
-        )
-    # Session and user, the filter's categories, two counts, the rows, their hints, saving the session.
-    # Loading words, users or hints per row would add at least five more.
-    with django_assert_num_queries(10):
-        response = client.get(ADMIN)
-    assert [f.comment for f in response.context["cl"].result_list] == ["c4", "c3", "c2", "c1", "c0"]
-    assert f"/api/admin/categories/word/{other.pk}/change/".encode() in response.content
-
-    in_category = f"word__category__id__exact={word.category_id}"
-    for query, found in [("q=w3", 1), ("q=c2", 1), ("rating__exact=up", 0), (in_category, 5)]:
-        assert client.get(f"{ADMIN}?{query}").context["cl"].result_count == found, query
-
-
-def test_admin_is_read_only_but_can_delete(client: Client, word: Word) -> None:
-    client.force_login(make_user("staff", staff=True))
-    one, two = (WordFeedback.objects.create(word=word, round_id=uuid.uuid4(), rating="up") for _ in range(2))
-    assert client.get(f"{ADMIN}add/").status_code == 403
-    assert client.get(f"{ADMIN}{one.pk}/change/").status_code == 200
-    assert client.post(f"{ADMIN}{one.pk}/change/", {"rating": "down"}).status_code == 403
-    assert client.post(f"{ADMIN}{one.pk}/delete/", {"post": "yes"}).status_code == 302
-    action = {"action": "delete_selected", "post": "yes", "_selected_action": [two.pk]}
-    assert client.post(ADMIN, action).status_code == 302
-    assert not WordFeedback.objects.exists()
 
 
 def test_deleting_needs_staff_and_a_word_takes_its_feedback(word: Word) -> None:

@@ -348,6 +348,39 @@ button { font: inherit; color: inherit; }
       ]
     },
     {
+      "name": "categories_triocard",
+      "label": "TrioCard",
+      "group": "categories",
+      "doc": "A Sveta Trojka card: three words of one category, from the easiest to the hardest.",
+      "columns": [
+        {"name": "id", "type": "bigint", "pk": true},
+        {"name": "created_at", "type": "timestamp", "default": "now()"},
+        {"name": "updated_at", "type": "timestamp", "default": "now()"},
+        {"name": "category_id", "type": "bigint", "fk": {"table": "categories_category", "column": "id"}},
+        {"name": "active", "type": "boolean", "default": "True"}
+      ],
+      "indexes": []
+    },
+    {
+      "name": "categories_triocardword",
+      "label": "TrioCardWord",
+      "group": "categories",
+      "doc": "One word of a Sveta Trojka card, and how it is to be shown. Position 1 is worth 1 coin, 3 is worth 3.",
+      "columns": [
+        {"name": "id", "type": "bigint", "pk": true},
+        {"name": "created_at", "type": "timestamp", "default": "now()"},
+        {"name": "updated_at", "type": "timestamp", "default": "now()"},
+        {"name": "card_id", "type": "bigint", "fk": {"table": "categories_triocard", "column": "id"}},
+        {"name": "position", "type": "smallint"},
+        {"name": "word_id", "type": "bigint", "fk": {"table": "categories_word", "column": "id"}},
+        {"name": "method", "type": "varchar(10)", "choices": ["explain", "draw", "act"]}
+      ],
+      "indexes": [
+        {"columns": ["card_id", "position"], "unique": true, "name": "trio_card_word_position_unique"},
+        {"columns": ["card_id", "word_id"], "unique": true, "name": "trio_card_word_once"}
+      ]
+    },
+    {
       "name": "categories_word",
       "label": "Word",
       "group": "categories",
@@ -374,10 +407,13 @@ button { font: inherit; color: inherit; }
         {"name": "updated_at", "type": "timestamp", "default": "now()"},
         {"name": "user_id", "type": "bigint", "fk": {"table": "users_user", "column": "id"}},
         {"name": "word_id", "type": "bigint", "fk": {"table": "categories_word", "column": "id"}},
-        {"name": "own", "type": "boolean", "default": "True", "note": "Whether the user drew it, not the host of their online round."}
+        {"name": "own", "type": "boolean", "default": "True", "note": "Whether the user drew it, not the host of their online round."},
+        {"name": "game", "type": "varchar(10)", "default": "'imposter'", "note": "Which game the word was drawn for.", "choices": ["imposter", "guess", "trio"]},
+        {"name": "trio_card_id", "type": "bigint", "null": true, "note": "The Sveta Trojka card the word came on: each draw of a card writes three rows.", "fk": {"table": "categories_triocard", "column": "id"}}
       ],
       "indexes": [
-        {"columns": ["user_id", "created_at"], "name": "word_draw_user_created"}
+        {"columns": ["user_id", "created_at"], "name": "word_draw_user_created"},
+        {"columns": ["created_at"], "name": "word_draw_created"}
       ]
     },
     {

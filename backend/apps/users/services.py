@@ -1,14 +1,21 @@
 from typing import Any
 
+from django.contrib.sessions.models import Session
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.http import Http404
 
 from apps.core.exceptions import ApplicationError
 from apps.rooms.services import room_forget_users
 from apps.users.google import google_identity_fetch
 from apps.users.models import User
 from apps.users.policies import UserPolicy
-from apps.users.selectors import user_get_by_google_id, user_list_all, user_list_by_email
+from apps.users.selectors import (
+    session_list_signed_in,
+    user_get_by_google_id,
+    user_list_all,
+    user_list_by_email,
+)
 
 
 def user_google_login(*, code: str) -> User:
@@ -67,31 +74,59 @@ def _users_lock_for_managing(*, user: User, user_ids: list[int]) -> dict[int, Us
 
 @transaction.atomic
 def user_update(*, user: User, user_id: int, data: dict[str, Any]) -> User:
-    """An admin changes somebody's `role` or `is_active`."""
+    """An admin changes somebody's `role` or `is_active`. Deactivating signs them out everywhere."""
     if not data.keys() <= {"role", "is_active"}:
         raise ValueError(f"Only role and is_active can be changed, not {sorted(data)}.")
     locked = _users_lock_for_managing(user=user, user_ids=[user_id])
     if user_id not in locked:
-        raise ApplicationError("This user no longer exists.")
+        raise ApplicationError("Taj korisnik više ne postoji.")
 
     target = locked[user_id]
     changed = [field for field, value in data.items() if getattr(target, field) != value]
     if not changed:
         return target
     if target.pk == user.pk:
-        raise ApplicationError("You cannot change your own role or deactivate yourself.")
+        raise ApplicationError("Ne možeš promijeniti svoju ulogu ni onemogućiti svoj račun.")
     for field in changed:
         setattr(target, field, data[field])
     target.full_clean()
     target.save(update_fields=[*changed, "updated_at"])
+    if "is_active" in changed and not target.is_active:
+        _sessions_end(user_ids=[target.pk])
     return target
 
 
 @transaction.atomic
 def user_delete(*, user: User, user_ids: list[int]) -> None:
-    """Their draws go too; their feedback stays, without a name."""
+    """Their draws, games they entered and sessions go too; their feedback stays, without a name."""
     _users_lock_for_managing(user=user, user_ids=user_ids)
     if user.pk in user_ids:
-        raise ApplicationError("You cannot delete your own account. Nothing was deleted.")
+        raise ApplicationError("Ne možeš obrisati svoj račun. Ništa nije obrisano.")
     room_forget_users(user_ids=user_ids)
+    _sessions_end(user_ids=user_ids)
     user_list_all().filter(pk__in=user_ids).delete()
+
+
+def _sessions_end(*, user_ids: list[int]) -> int:
+    keys = [session.key for session in session_list_signed_in() if session.user_id in user_ids]
+    deleted, _ = Session.objects.filter(session_key__in=keys).delete()
+    return deleted
+
+
+@transaction.atomic
+def user_sign_out(*, user: User, user_id: int) -> int:
+    """An admin ends all sessions of somebody. Returns how many there were."""
+    locked = _users_lock_for_managing(user=user, user_ids=[user_id])
+    if user_id not in locked:
+        raise Http404
+    return _sessions_end(user_ids=[user_id])
+
+
+@transaction.atomic
+def session_end(*, user: User, session_id: str) -> None:
+    """An admin signs one session out, named by its id from `session_list_signed_in`."""
+    _users_lock_for_managing(user=user, user_ids=[])
+    key = next((session.key for session in session_list_signed_in() if session.id == session_id), None)
+    if key is None:
+        raise Http404
+    Session.objects.filter(session_key=key).delete()

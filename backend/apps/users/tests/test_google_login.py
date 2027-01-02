@@ -86,7 +86,7 @@ def test_next_admin_round_trip(client: Client) -> None:
         return parse_qs(urlsplit(location).query)["state"][0]
 
     with patch(FETCH, return_value=ANA):
-        assert callback(client, state=start_with("?next=admin"), code="c") == "http://localhost:3000/api/admin/"
+        assert callback(client, state=start_with("?next=admin"), code="c") == "http://localhost:3000/admin"
         assert callback(client, state=start_with("?next=https://evil.example"), code="c") == "http://localhost:3000/"
         # A later login without it, and a failed callback, both forget it.
         start_with("?next=admin")
