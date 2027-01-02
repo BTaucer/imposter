@@ -84,6 +84,21 @@ STORAGES = {
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
+# Served by uvicorn: HTTP as before, plus the rooms' WebSockets (apps/rooms/consumers.py).
+ASGI_APPLICATION = "config.asgi.application"
+
+# How a change reaches the sockets of every server process. docker-compose.yml runs Redis
+# and sets REDIS_URL; without it (tests, a single process) it stays in this process's memory.
+REDIS_URL = env("REDIS_URL", default="")
+CHANNEL_LAYERS = {
+    # redis-py gives up reading after 5 s, just when channels' own 5 s wait for a message ends.
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {"hosts": [{"address": REDIS_URL, "socket_timeout": 15}]},
+    }
+    if REDIS_URL
+    else {"BACKEND": "channels.layers.InMemoryChannelLayer"}
+}
 
 DATABASES = {
     # postgresql://user:password@host:5432/name

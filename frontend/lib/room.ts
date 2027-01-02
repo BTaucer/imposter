@@ -1,4 +1,7 @@
-/** Online rooms: the state the server sends and the client that keeps it fresh. See docs/online.md. */
+/**
+ * Online rooms: the state the server sends and the client that keeps it fresh. The room's socket
+ * (room-socket.ts) says when to ask; while it is down, the client polls. See docs/online.md.
+ */
 import { ApiError, NETWORK_ERROR } from "./api"
 import type { Ballot, Winner } from "./scoring"
 
@@ -72,7 +75,8 @@ export type Snapshot = {
   ended: "declined" | "removed" | null
 }
 
-export const POLL_MS = 1500
+/** Only while the socket is down. */
+export const POLL_MS = 3000
 export const RETRY_MS = 5000
 const COMMAND_FAILED = "Nije uspjelo. Pokušaj ponovno."
 
@@ -95,6 +99,8 @@ export function createRoomClient({ get, post, visible, forbidden }: Deps) {
   let again = false
   /** How many commands have been sent, to tell whether one overlapped a poll. */
   let commands = 0
+  /** The socket is up and brings the news, so there is no need to poll. */
+  let live = false
 
   const set = (patch: Partial<Snapshot>) => {
     snapshot = { ...snapshot, ...patch }
@@ -122,6 +128,8 @@ export function createRoomClient({ get, post, visible, forbidden }: Deps) {
     clearTimeout(timer)
     // Outside a room there is nothing to watch; a failed first question is asked again.
     if (stopped || !visible() || snapshot.room === null) return
+    // A failed question is asked again even then: the socket only says that something changed.
+    if (live && !snapshot.offline) return
     timer = setTimeout(poll, snapshot.offline ? RETRY_MS : POLL_MS)
   }
 
@@ -204,6 +212,16 @@ export function createRoomClient({ get, post, visible, forbidden }: Deps) {
       void poll()
     },
     stop,
+    /** Whether the socket brings the news; polling stops while it does. */
+    live(on: boolean) {
+      live = on
+      schedule()
+    },
+    /** The socket says the server has `version`: ask for the state when it is newer than the one shown. */
+    heard(version: number) {
+      const shown = snapshot.room
+      if (!shown || version > shown.version) void poll()
+    },
     /** The page became visible or hidden, or the connection returned. */
     wake() {
       if (visible()) void poll()

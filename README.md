@@ -13,6 +13,10 @@ docker compose up
 Open http://localhost:3000. `up` rebuilds what changed, so it is also the command to
 run after editing code. Playing needs [Google sign-in](#google-sign-in) set up.
 
+It starts the frontend (Next.js), the backend (Django under gunicorn with uvicorn workers, ASGI), a Redis
+for the online rooms' WebSockets and, with `docker-compose.local.yml`, Postgres. Redis needs no setting:
+`REDIS_URL` defaults to the compose service.
+
 ### Trying it on a phone
 
 Signing in works only on the `APP_URL` address, and Google does not accept an `http`
@@ -43,6 +47,15 @@ Every player uses their own phone and account. One opens a room, the others open
 invitation link or enter its 4-digit code, and the host lets them in. The server deals the roles, takes the secret votes
 and keeps the points; each phone is sent only what its player may see. The flow and the API
 are in [docs/online.md](docs/online.md) (in Croatian).
+
+Phones hear about changes over a WebSocket, `/api/rooms/current/socket/` (Django channels,
+`apps/rooms/consumers.py`). It carries only `{"type": "changed", "version": N}`; the phone then fetches its own
+view over HTTP, so the socket cannot leak a word or a role. Every raise of a room's version
+(`room_version_raise`) is sent to the room's group after the transaction commits, through Redis so that every
+worker's sockets hear it. A ping every 10 s counts as being there, which keeps the away flags and taking over
+from a silent host working. While the socket is down the phone reconnects with a backoff and polls every 3 s.
+The socket goes through the same `/api` rewrite of the frontend as everything else: Next.js passes WebSocket
+upgrades on, and so does Traefik in production.
 
 Finished rounds are stored as described below; a cancelled one, or one the host skipped, is not. Admins see the rooms,
 without words or roles, at `/api/admin/` under Rooms. Room requests are limited per user;
@@ -136,7 +149,8 @@ Postgres database. `docker-compose.local.yml` is not used there.
    `SECRET_KEY`, `DATABASE_URL` (the database's internal connection URL), the Google id and
    secret. No `COMPOSE_FILE`, `POSTGRES_PASSWORD` or `FRONTEND_PORT`.
 2. **Domains**: your domain, service `frontend`, port 3000, HTTPS on. That is the only
-   public service: it serves the pages and passes `/api/*` to Django.
+   public service: it serves the pages and passes `/api/*` to Django, the rooms' WebSocket included.
+   The `imposter-redis` service comes with the compose file; nothing to set up.
 3. In Google, add `https://your-domain/api/auth/google/callback` as a redirect URI.
 
 ## Search engines and AI assistants

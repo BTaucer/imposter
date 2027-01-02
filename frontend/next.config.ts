@@ -14,6 +14,7 @@ const nextConfig: NextConfig = {
     return [
       // Django admin's static files: must come first, the rule below adds a slash.
       { source: "/api/static/:path*", destination: `${BACKEND_URL}/api/static/:path*` },
+      // Also carries the rooms' WebSocket (/api/rooms/current/socket/): Next passes upgrades on.
       { source: "/api/:path*", destination: `${BACKEND_URL}/api/:path*/` },
     ]
   },

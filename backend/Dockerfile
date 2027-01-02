@@ -18,5 +18,7 @@ USER appuser
 
 EXPOSE 8000
 
+# ASGI for the rooms' WebSockets: gunicorn runs and restarts the uvicorn workers.
 # Keep-alive outlasts the frontend's idle connections: closing first fails requests with ECONNRESET.
-CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py clearsessions && exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --worker-class gthread --workers ${GUNICORN_WORKERS:-2} --threads 4 --keep-alive 75 --access-logfile -"]
+# A restart gives open sockets 20 s to close; the phones reconnect by themselves.
+CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py clearsessions && exec gunicorn config.asgi:application --bind 0.0.0.0:8000 --worker-class uvicorn_worker.UvicornWorker --workers ${GUNICORN_WORKERS:-2} --keep-alive 75 --graceful-timeout 20 --access-logfile -"]

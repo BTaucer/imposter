@@ -34,12 +34,35 @@ samo 10.000 mogućnosti, pa je broj pokušaja ograničen, a ulaz uvijek odobrava
 
 ## API
 
-Svi pozivi traže prijavu. Korisnik je istovremeno u najviše jednoj sobi (`current`). Preglednik pita za stanje
-svakih 1,5 s dok je stranica vidljiva. Svaki `POST` osim `leave` vraća novo stanje; greška je 400 s `message` za igrača.
+Svi pozivi traže prijavu. Korisnik je istovremeno u najviše jednoj sobi (`current`). Svaki `POST` osim `leave`
+vraća novo stanje; greška je 400 s `message` za igrača.
+
+**Kako preglednik zna da se nešto promijenilo.** Dok je u sobi (ili čeka ulaz) i stranica je vidljiva, drži otvoren
+WebSocket `/api/rooms/current/socket/`. Kroz njega ne ide stanje, nego samo verzija; stanje preglednik onda traži
+sam preko `GET /api/rooms/current/?version=N`, pa svatko i dalje dobiva samo ono što smije vidjeti.
+
+```jsonc
+// server → preglednik
+{"type": "changed", "version": 18}   // odmah po spajanju i nakon svake promjene sobe
+{"type": "pong", "version": 18}      // odgovor na ping
+// preglednik → server
+{"type": "ping"}                     // svakih 10 s; to je "tu sam"
+```
+
+- Spojiti se može samo prijavljeni član otvorene sobe ili onaj tko čeka, i to samo s ove stranice (zaglavlje `Origin`).
+  Ostali dobiju 403. Ping nakon što je igrač izašao ili uklonjen zatvara socket kodom 4403.
+- Serverski dio: `apps/rooms/consumers.py`. Verzija raste samo u `room_version_raise`, a vijest ide tek kad se
+  transakcija potvrdi, svim socketima sobe preko Redisa, pa i onima na drugim procesima.
+- **Prisutnost.** Spajanje i ping bilježe da je igrač tu, isto kao prije svako pitanje za stanje. Tko 20 s nije
+  viđen, odsutan je; domaćin nakon 60 s, i tada ga drugi može preuzeti. Skrivena stranica zatvara socket, pa se i
+  dalje računa kao odsutnost.
+- **Kad socketa nema** (veza pukne, proxy ga ne propušta): preglednik se ponovno spaja sve sporije (1 s, 2 s, 4 s …
+  do 30 s), a u međuvremenu pita za stanje svake 3 s. Socket koji 25 s ništa ne javi smatra se mrtvim.
 
 | Poziv | Tko | Tijelo |
 |---|---|---|
 | `GET /api/rooms/current/?version=N` | svatko | vraća `{"room": State \| null}`, ili 204 ako je verzija ista |
+| `WebSocket /api/rooms/current/socket/` | član ili onaj tko čeka | vidi gore |
 | `POST /api/rooms/` | svatko | `{"name"}` |
 | `POST /api/rooms/join/` | svatko | `{"code", "name"}` |
 | `POST /api/rooms/current/leave/` | član ili onaj tko čeka | `{}`, vraća 204 |

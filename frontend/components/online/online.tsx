@@ -4,6 +4,7 @@ import { Modal } from "@/components/modal"
 import { type Category, api } from "@/lib/api"
 import { recall, remember } from "@/lib/online-memory"
 import { type Room, type RoomClient, createRoomClient, firstName } from "@/lib/room"
+import { createRoomSocket, socketUrl } from "@/lib/room-socket"
 import { useWakeLock } from "@/lib/wake-lock"
 import { Entry, Waiting } from "./entry"
 import { Lobby } from "./lobby"
@@ -39,11 +40,29 @@ function useRoomClient(onForbidden: Props["onForbidden"]) {
     return made
   })
   useEffect(() => {
-    const wake = () => client.wake()
+    const socket = createRoomSocket({
+      open: () => new WebSocket(socketUrl(window.location)),
+      onVersion: (version) => client.heard(version),
+      onLive: (on) => client.live(on),
+    })
+    // Open while in a room, or waiting for one, and the page is seen: a hidden page counts as away.
+    const follow = () => {
+      const room = client.getSnapshot().room
+      const visible = document.visibilityState === "visible"
+      socket.want(room && visible ? `${room.code}:${room.me.member}` : null)
+    }
+    const wake = () => {
+      client.wake()
+      follow()
+      socket.wake()
+    }
+    const unsubscribe = client.subscribe(follow)
     document.addEventListener("visibilitychange", wake)
     window.addEventListener("online", wake)
     client.start()
     return () => {
+      unsubscribe()
+      socket.want(null)
       client.stop()
       document.removeEventListener("visibilitychange", wake)
       window.removeEventListener("online", wake)
