@@ -61,8 +61,42 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+describe("with the socket", () => {
+  it("does not poll while it is live, and asks only for a newer version", async () => {
+    const t = setup()
+    t.client.start()
+    await t.answer(state(3))
+    t.client.live(true)
+    await t.tick(10 * POLL_MS)
+    expect(t.get).toHaveBeenCalledTimes(1)
+    t.client.heard(3)
+    expect(t.get).toHaveBeenCalledTimes(1)
+    t.client.heard(4)
+    expect(t.get).toHaveBeenLastCalledWith(3)
+    await t.answer(state(4))
+    expect(t.snapshot().room?.version).toBe(4)
+    await t.tick(10 * POLL_MS)
+    expect(t.get).toHaveBeenCalledTimes(2)
+  })
+
+  it("polls again once it is down, and retries failures even while it is up", async () => {
+    const t = setup()
+    t.client.start()
+    await t.answer(state(3))
+    t.client.live(true)
+    t.client.heard(4)
+    t.polls.at(-1)!.reject(new ApiError("x"))
+    await t.tick(RETRY_MS)
+    expect(t.get).toHaveBeenCalledTimes(3)
+    await t.answer(state(4))
+    t.client.live(false)
+    await t.tick(POLL_MS)
+    expect(t.get).toHaveBeenCalledTimes(4)
+  })
+})
+
 describe("polling", () => {
-  it("asks every 1.5 s with the version shown, and keeps the state on 204", async () => {
+  it("without the socket, asks every POLL_MS with the version shown, and keeps the state on 204", async () => {
     const t = setup()
     t.client.start()
     expect(t.get).toHaveBeenLastCalledWith(undefined)

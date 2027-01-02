@@ -14,6 +14,12 @@ def fresh_room_limits(db: Any) -> None:
     caches["shared"].clear()
 
 
+@pytest.fixture(autouse=True)
+def memory_channel_layer(settings: Any) -> None:
+    """Sockets talk through this process's memory, fresh for every test, never Redis."""
+    settings.CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
+
+
 @pytest.fixture
 def category(db: Any) -> Category:
     category = Category.objects.create(name="Sobe")

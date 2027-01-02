@@ -3,12 +3,14 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
+from functools import partial
 
 from django.db import transaction
 from django.utils import timezone
 
 from apps.core.exceptions import ApplicationError
 from apps.games.services import game_close
+from apps.rooms.events import room_changed_send
 from apps.rooms.models import ACTIVE_STATUSES, Room, RoomMember
 from apps.rooms.selectors import room_list_all, room_member_current, room_member_list_all
 from apps.users.models import User
@@ -52,10 +54,17 @@ def host_is_away(*, room: Room, members: list[RoomMember], now: datetime) -> boo
     return host is None or host.last_seen_at < now - CLAIM_AFTER
 
 
-def room_commit(*, room: Room) -> None:
-    """Record a change made by a command: the others see it on their next poll."""
-    presence_sync(room=room)
+def room_version_raise(*, room: Room) -> None:
+    """The only place the version goes up. The caller saves the room in the same transaction;
+    once that commits, the room's sockets are told (apps/rooms/events.py)."""
     room.version += 1
+    transaction.on_commit(partial(room_changed_send, room_id=room.pk, version=room.version))
+
+
+def room_commit(*, room: Room) -> None:
+    """Record a change made by a command: the others are told once it commits."""
+    presence_sync(room=room)
+    room_version_raise(room=room)
     room.changed_at = timezone.now()
     room.save()
 
@@ -72,7 +81,7 @@ def room_close(*, room: Room) -> None:
         room.game = None
     room.live = None
     room.closed_at = now
-    room.version += 1
+    room_version_raise(room=room)
     room.save()
 
 

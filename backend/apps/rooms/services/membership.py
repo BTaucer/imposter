@@ -24,6 +24,7 @@ from apps.rooms.services.common import (
     room_expire,
     room_is_expired,
     room_lock,
+    room_version_raise,
 )
 from apps.users.models import User
 from apps.users.selectors import user_lock
@@ -68,7 +69,7 @@ def room_poll(*, user: User) -> RoomMember | None:
             room = room_lock(room_id=room.pk)
             room_member_list_all().filter(pk=member.pk).update(last_seen_at=now)
             if room.closed_at is None and presence_sync(room=room):
-                room.version += 1  # not `changed_at`: nobody did anything
+                room_version_raise(room=room)  # not `changed_at`: nobody did anything
                 room.save(update_fields=["version", "host_away", "updated_at"])
         member = room_member_current(user=user)
     return member

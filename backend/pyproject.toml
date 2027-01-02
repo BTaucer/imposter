@@ -4,6 +4,8 @@ version = "0.1.0"
 description = "Imposter party game API"
 requires-python = ">=3.13"
 dependencies = [
+    "channels>=4.3.2",
+    "channels-redis>=4.3.0",
     "django>=6.1.4",
     "django-environ>=0.14.0",
     "djangorestframework>=3.18.3",
@@ -11,6 +13,8 @@ dependencies = [
     "gunicorn>=27.0.1",
     "psycopg[binary]>=3.3.11",
     "requests>=2.34.2",
+    "uvicorn-worker>=0.4.0",
+    "uvicorn[standard]>=0.58.0",
     "whitenoise>=6.12.0",
 ]
 
@@ -19,9 +23,13 @@ DJANGO_SETTINGS_MODULE = "config.settings"
 python_files = ["test_*.py"]
 # WhiteNoise warns that there is no collected static folder, which tests do not need.
 filterwarnings = ["ignore:No directory at:UserWarning"]
+# The socket tests (apps/rooms/tests/test_socket.py); channels' test tools need daphne.
+asyncio_default_fixture_loop_scope = "function"
 
 [dependency-groups]
 dev = [
+    "daphne>=4.2.3",
     "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
     "pytest-django>=4.14.0",
 ]
