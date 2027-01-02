@@ -13,9 +13,8 @@ docker compose up
 Open http://localhost:3000. `up` rebuilds what changed, so it is also the command to
 run after editing code. Playing needs [Google sign-in](#google-sign-in) set up.
 
-It starts the frontend (Next.js), the backend (Django under gunicorn with uvicorn workers, ASGI), a Redis
-for the online rooms' WebSockets and, with `docker-compose.local.yml`, Postgres. Redis needs no setting:
-`REDIS_URL` defaults to the compose service.
+It starts the frontend (Next.js), the backend (Django under gunicorn with uvicorn workers, ASGI), and, with
+`docker-compose.local.yml`, Postgres and a Redis for the online rooms' WebSockets.
 
 ### Trying it on a phone
 
@@ -151,14 +150,14 @@ A new icon is one line in `backend/apps/categories/models/category.py` and one i
 ## Production
 
 Runs on Dokploy as a Compose service from `docker-compose.yml`, with a separate Dokploy
-Postgres database. `docker-compose.local.yml` is not used there.
+Postgres database and a separate Dokploy Redis. `docker-compose.local.yml` is not used there.
 
 1. **Environment**: `APP_URL=https://your-domain` (also turns on secure cookies), new
-   `SECRET_KEY`, `DATABASE_URL` (the database's internal connection URL), the Google id and
+   `SECRET_KEY`, `DATABASE_URL` (the database's internal connection URL), `REDIS_URL` (the Redis's
+   internal connection URL, e.g. `redis://default:<password>@<service>:6379/0`), the Google id and
    secret. No `COMPOSE_FILE`, `POSTGRES_PASSWORD` or `FRONTEND_PORT`.
 2. **Domains**: your domain, service `frontend`, port 3000, HTTPS on. That is the only
    public service: it serves the pages and passes `/api/*` to Django, the rooms' WebSocket included.
-   The `imposter-redis` service comes with the compose file; nothing to set up.
 3. In Google, add `https://your-domain/api/auth/google/callback` as a redirect URI.
 
 ## Search engines and AI assistants

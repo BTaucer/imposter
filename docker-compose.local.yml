@@ -1,5 +1,5 @@
-# Only for a computer: adds a database to docker-compose.yml. COMPOSE_FILE in the env file
-# turns it on (see .env.example). In production the database is its own Dokploy service.
+# Only for a computer: adds a database and Redis to docker-compose.yml. COMPOSE_FILE in the env file
+# turns it on (see .env.example). In production both are their own Dokploy services.
 services:
   postgres:
     image: postgres:17-alpine
@@ -16,10 +16,23 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Only passes messages between the backend's workers, so it keeps nothing on disk.
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
   imposter-backend:
     networks: !override [default]
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
 volumes:

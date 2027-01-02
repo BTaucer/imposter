@@ -1,4 +1,4 @@
-# The app without its database, which is the address in DATABASE_URL. Everything that
+# The app without its database and Redis, which are the addresses in DATABASE_URL and REDIS_URL. Everything that
 # differs between computers is in .env (see .env.example).
 #
 #   browser ── frontend:3000 ──┬── pages (Next.js)
@@ -21,11 +21,8 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GUNICORN_WORKERS: ${GUNICORN_WORKERS:-2}
-      # Tells every worker's sockets about a change. Nothing to set: it is the service below.
-      REDIS_URL: ${REDIS_URL:-redis://imposter-redis:6379/0}
-    depends_on:
-      imposter-redis:
-        condition: service_healthy
+      # Tells every worker's sockets about a change.
+      REDIS_URL: ${REDIS_URL:?set it in .env}
     networks: [default, dokploy-network]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://localhost:8000/api/health/', timeout=3)"]
@@ -34,18 +31,6 @@ services:
       retries: 5
       start_period: 60s
       start_interval: 1s
-    restart: unless-stopped
-
-  # Only passes messages between the backend's workers, so it keeps nothing on disk.
-  # Not on dokploy-network, and not just "redis" (see above).
-  imposter-redis:
-    image: redis:8-alpine
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
     restart: unless-stopped
 
   frontend:
@@ -65,6 +50,6 @@ services:
     restart: unless-stopped
 
 networks:
-  # Made by Dokploy; its databases are reached over it.
+  # Made by Dokploy; its databases and Redis are reached over it.
   dokploy-network:
     external: true
