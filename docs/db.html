@@ -320,6 +320,20 @@ button { font: inherit; color: inherit; }
       ]
     },
     {
+      "name": "categories_forbiddenword",
+      "label": "ForbiddenWord",
+      "group": "categories",
+      "doc": "A word that may not be said while explaining the word in Alias.",
+      "columns": [
+        {"name": "id", "type": "bigint", "pk": true},
+        {"name": "created_at", "type": "timestamp", "default": "now()"},
+        {"name": "updated_at", "type": "timestamp", "default": "now()"},
+        {"name": "word_id", "type": "bigint", "fk": {"table": "categories_word", "column": "id"}},
+        {"name": "text", "type": "varchar(60)"},
+        {"name": "status", "type": "varchar(10)", "default": "'initial'", "note": "Only initial forbidden words are used in the game. A suggested one waits until an admin changes its status to initial.", "choices": ["initial", "suggested"]}
+      ]
+    },
+    {
       "name": "categories_hint",
       "label": "Hint",
       "group": "categories",

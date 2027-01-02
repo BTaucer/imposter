@@ -184,28 +184,6 @@ button {
 }
 
 /* ---------- Home ---------- */
-.seg {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0,1fr);
-  padding: 4px;
-  border-radius: 16px;
-  background: #4a1a6e;
-}
-
-.seg button {
-  min-height: 46px;
-  padding: 0 10px;
-  border-radius: 12px;
-  font-weight: 800;
-  color: #fff;
-}
-
-.seg [aria-pressed=true] {
-  background: #fff;
-  color: var(--dark);
-}
-
 .home h1 {
   font-size: clamp(54px,17vw,92px);
   text-align: center;
@@ -265,11 +243,67 @@ button {
   background: linear-gradient(var(--accent),var(--accent-2));
 }
 
-.panel .note {
-  text-align: center;
+/* The list of games; it scrolls with the title above it when there are more than fit. */
+.home {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.home .hero {
+  flex: 1 0 auto;
+}
+
+.home .panel {
+  flex: none;
+}
+
+.games {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.gm {
+  padding: 18px 18px 10px;
+  border-radius: 24px;
+  background: #ffffff1f;
+}
+
+.gm-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+
+.gm h2 {
+  font-size: 32px;
+}
+
+.gm small {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.gm p {
+  margin: 6px 0 16px;
   font-weight: 700;
-  min-height: 24px;
-  margin-block: 12px;
+  line-height: 1.35;
+}
+
+.gm-ways {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0,1fr);
+  gap: 10px;
+}
+
+.gm-ways .btn {
+  font-size: 21px;
+  padding-inline: 10px;
 }
 
 /* ---------- Setup ---------- */
@@ -1297,9 +1331,22 @@ a.txt {
     width: 44%;
     background: linear-gradient(90deg,var(--accent),var(--accent-2));
     display: flex;
-    align-items: center;
+    align-items: safe center;
     margin: 0;
     padding-top: 52px;
+  }
+
+  /* Side by side, only the games scroll. */
+  .home {
+    overflow: hidden;
+  }
+
+  .home .hero {
+    flex: 1;
+  }
+
+  .home .panel {
+    overflow-y: auto;
   }
 
   .scene::before {
@@ -1323,7 +1370,7 @@ a.txt {
     min-height: 50px;
   }
 
-  .foot:has(.txt):not(:has(.err),:has(.seg)) {
+  .foot:has(.txt):not(:has(.err),:has(.games)) {
     display: flex;
     gap: 12px;
     align-items: center;
@@ -1876,7 +1923,7 @@ a.txt {
   }
 }
 
-/* ---------- Taboo ---------- */
+/* ---------- Alias ---------- */
 .step output {
   flex: none;
 }
@@ -1885,21 +1932,64 @@ a.txt {
   margin-top: 0;
 }
 
-.names .tname {
-  font: 400 20px/1 var(--disp);
+/* The name of a team is labelled and drawn unlike the players under it, so that nobody types a player into it. */
+.tlabel {
+  display: block;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--mute);
+  margin-bottom: 6px;
 }
 
-/* Members line up under the name of their team. */
-.names .member {
-  padding-left: 42px;
+p.tlabel {
+  margin-top: 14px;
 }
 
-.team .add {
-  margin-left: 42px;
-  width: calc(100% - 42px);
+.thead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
-.trules {
+.thead .pawn {
+  width: 32px;
+  height: 48px;
+  flex: none;
+}
+
+.thead .tname {
+  flex: 1;
+  width: 100%;
+  height: 52px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 3px dashed var(--mute);
+  background: none;
+  font: 400 25px/1 var(--disp);
+  outline: 0;
+}
+
+.thead .tname:focus {
+  border-bottom: 3px solid var(--accent);
+}
+
+.thead .tname::placeholder {
+  color: var(--mute);
+  opacity: 1;
+}
+
+.thead .rm {
+  width: 44px;
+  height: 48px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  margin-right: -10px;
+}
+
+.arules {
   margin: 14px 0 20px;
   padding-left: 20px;
   display: grid;
@@ -1916,11 +2006,11 @@ a.txt {
   padding-bottom: 12px;
 }
 
-.tturn .tbar .n {
+.aturn .tbar .n {
   font-size: 56px;
 }
 
-.tturn .tbar .pz {
+.aturn .tbar .pz {
   margin: 0;
 }
 
@@ -1929,12 +2019,12 @@ a.txt {
   text-align: right;
 }
 
-.tturn .scr .tcard {
+.aturn .scr .acard {
   margin-block: auto;
   padding-block: 4px;
 }
 
-.tcard h1 {
+.acard h1 {
   padding: 22px 16px;
   border-radius: 24px 24px 0 0;
   background: #fff;
@@ -1943,7 +2033,7 @@ a.txt {
   font-size: min(54px,calc((min(100vw,var(--w)) - 72px) / var(--len) * 1.55));
 }
 
-.tcard ul {
+.acard ul {
   list-style: none;
   margin: 0;
   padding: 14px 16px 18px;
@@ -1955,16 +2045,22 @@ a.txt {
   overflow-wrap: anywhere;
 }
 
+/* The word alone, without forbidden words under it. */
+.acard h1:only-child {
+  border-radius: 24px;
+}
+
 .judge {
   display: grid;
-  grid-template-columns: repeat(3,minmax(0,1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0,1fr);
   gap: 10px;
 }
 
 .judge .btn {
   min-height: 76px;
   padding-inline: 6px;
-  font-size: 20px;
+  font-size: min(20px,5vw);
 }
 
 .edit {
@@ -2027,7 +2123,7 @@ a.txt {
   color: #fff;
 }
 
-.played .taboo {
+.played .forbidden {
   background: var(--red);
   color: #fff;
 }
@@ -2039,16 +2135,16 @@ a.txt {
     padding-left: 72px;
   }
 
-  .tturn .tbar .n {
+  .aturn .tbar .n {
     font-size: 40px;
   }
 
-  .tcard h1 {
+  .acard h1 {
     padding-block: 10px;
     font-size: 34px;
   }
 
-  .tcard ul {
+  .acard ul {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;

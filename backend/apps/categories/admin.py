@@ -8,18 +8,23 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
 
-from apps.categories.models import Category, Hint, Word, WordFeedback
+from apps.categories.models import Category, ForbiddenWord, Hint, Word, WordFeedback
 from apps.categories.selectors import (
     category_list_all,
     category_list_all_with_word_count,
+    forbidden_word_list_all,
     hint_list_all,
     word_feedback_list_all_with_hints,
-    word_list_all_with_hint_counts,
+    word_list_all_with_counts,
 )
 from apps.categories.services import (
     category_create,
     category_delete,
     category_update,
+    forbidden_word_create,
+    forbidden_word_delete,
+    forbidden_word_update,
+    forbidden_word_use,
     hint_create,
     hint_delete,
     hint_update,
@@ -81,9 +86,11 @@ class WordListFormSet(forms.BaseModelFormSet):
             seen.add(key)
 
 
-class HintInlineFormSet(forms.BaseInlineFormSet):
+class UniqueTextInlineFormSet(forms.BaseInlineFormSet):
+    noun = ""  # what a row is, for the error
+
     def clean(self) -> None:
-        """Two rows of one save must not be the same hint, whatever their case."""
+        """Two rows of one save must not be the same text, whatever their case."""
         super().clean()
         seen: set[str] = set()
         for form in self.forms:
@@ -91,8 +98,16 @@ class HintInlineFormSet(forms.BaseInlineFormSet):
             if not text or form in self.deleted_forms:
                 continue
             if text.lower() in seen:
-                raise forms.ValidationError(f"The hint {text!r} is entered twice.")
+                raise forms.ValidationError(f"The {self.noun} {text!r} is entered twice.")
             seen.add(text.lower())
+
+
+class HintInlineFormSet(UniqueTextInlineFormSet):
+    noun = "hint"
+
+
+class ForbiddenWordInlineFormSet(UniqueTextInlineFormSet):
+    noun = "forbidden word"
 
 
 class HintInline(admin.TabularInline):
@@ -103,6 +118,18 @@ class HintInline(admin.TabularInline):
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[Hint]:
         return hint_list_all().order_by("pk")
+
+
+class ForbiddenWordInline(admin.TabularInline):
+    """For Alias, which shows a few of them when forbidden words are on."""
+
+    model = ForbiddenWord
+    formset = ForbiddenWordInlineFormSet
+    fields = ("text", "status")
+    extra = 1
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[ForbiddenWord]:
+        return forbidden_word_list_all().order_by("pk")
 
 
 class SuggestedHintsFilter(admin.SimpleListFilter):
@@ -119,13 +146,13 @@ class SuggestedHintsFilter(admin.SimpleListFilter):
 @admin.register(Word)
 class WordAdmin(admin.ModelAdmin):
     fields = ("category", "text", "active")
-    inlines = (HintInline,)
-    list_display = ("text", "category", "active", "initial_hints", "suggested_hints")
+    inlines = (HintInline, ForbiddenWordInline)
+    list_display = ("text", "category", "active", "initial_hints", "suggested_hints", "forbidden_words")
     list_display_links = ("category",)
     list_editable = ("text", "active")
     list_filter = ("category", "active", SuggestedHintsFilter)
     list_select_related = ("category",)
-    search_fields = ("text", "hints__text")
+    search_fields = ("text", "hints__text", "forbidden_words__text")
     ordering = ("category__position", "category_id", "pk")
 
     @admin.display(description="Initial hints", ordering="initial_hint_count")
@@ -136,8 +163,12 @@ class WordAdmin(admin.ModelAdmin):
     def suggested_hints(self, word: Word) -> int:
         return word.suggested_hint_count
 
+    @admin.display(description="Forbidden words", ordering="initial_forbidden_word_count")
+    def forbidden_words(self, word: Word) -> int:
+        return word.initial_forbidden_word_count
+
     def get_queryset(self, request: HttpRequest) -> QuerySet[Word]:
-        return word_list_all_with_hint_counts()
+        return word_list_all_with_counts()
 
     def formfield_for_foreignkey(
         self, db_field: ForeignKey, request: HttpRequest, **kwargs: Any
@@ -162,15 +193,32 @@ class WordAdmin(admin.ModelAdmin):
     def save_formset(
         self, request: HttpRequest, form: forms.ModelForm, formset: forms.BaseInlineFormSet, change: bool
     ) -> None:
-        """The word's hints. `commit=False` writes nothing, it only sorts the rows out."""
+        """The word's hints or forbidden words. `commit=False` writes nothing, it only sorts the rows out."""
         formset.save(commit=False)
+        if formset.model is ForbiddenWord:
+            self._save_forbidden_words(request, form.instance, formset)
+        else:
+            self._save_hints(request, form.instance, formset)
+
+    def _save_hints(self, request: HttpRequest, word: Word, formset: forms.BaseInlineFormSet) -> None:
         if formset.deleted_objects:
             hint_delete(user=request.user, hint_ids=[hint.pk for hint in formset.deleted_objects])
         for hint, fields in formset.changed_objects:
             data = {field: getattr(hint, field) for field in fields}
             hint_update(user=request.user, hint_id=hint.pk, data=data)
         for hint in formset.new_objects:
-            hint.pk = hint_create(user=request.user, word=form.instance, text=hint.text, status=hint.status).pk
+            hint.pk = hint_create(user=request.user, word=word, text=hint.text, status=hint.status).pk
+
+    def _save_forbidden_words(self, request: HttpRequest, word: Word, formset: forms.BaseInlineFormSet) -> None:
+        if formset.deleted_objects:
+            ids = [forbidden.pk for forbidden in formset.deleted_objects]
+            forbidden_word_delete(user=request.user, forbidden_word_ids=ids)
+        for forbidden, fields in formset.changed_objects:
+            data = {field: getattr(forbidden, field) for field in fields}
+            forbidden_word_update(user=request.user, forbidden_word_id=forbidden.pk, data=data)
+        for forbidden in formset.new_objects:
+            made = forbidden_word_create(user=request.user, word=word, text=forbidden.text, status=forbidden.status)
+            forbidden.pk = made.pk
 
     def delete_model(self, request: HttpRequest, obj: Word) -> None:
         word_delete(user=request.user, word_ids=[obj.pk])
@@ -221,6 +269,52 @@ class HintAdmin(admin.ModelAdmin):
 
     def delete_queryset(self, request: HttpRequest, queryset: QuerySet[Hint]) -> None:
         hint_delete(user=request.user, hint_ids=list(queryset.values_list("pk", flat=True)))
+
+
+@admin.register(ForbiddenWord)
+class ForbiddenWordAdmin(admin.ModelAdmin):
+    """Every forbidden word in one place, to approve suggested ones. New ones are added on the word's page."""
+
+    fields = ("word", "text", "status", "created_at")
+    readonly_fields = ("word", "created_at")
+    list_display = ("text", "word_link", "category", "status", "created_at")
+    list_filter = ("status",)
+    list_select_related = ("word__category",)
+    search_fields = ("text", "word__text")
+    ordering = ("-created_at", "-pk")
+    actions = ("use_in_the_game",)
+
+    @admin.display(description="Word", ordering="word__text")
+    def word_link(self, forbidden: ForbiddenWord) -> SafeString:
+        url = reverse("admin:categories_word_change", args=[forbidden.word_id])
+        return format_html('<a href="{}">{}</a>', url, forbidden.word.text)
+
+    @admin.display(description="Category", ordering="word__category__name")
+    def category(self, forbidden: ForbiddenWord) -> str:
+        return forbidden.word.category.name
+
+    @admin.action(description="Use in the game", permissions=["change"])
+    def use_in_the_game(self, request: HttpRequest, queryset: QuerySet[ForbiddenWord]) -> None:
+        ids = list(queryset.values_list("pk", flat=True))
+        changed = forbidden_word_use(user=request.user, forbidden_word_ids=ids)
+        self.message_user(request, f"Forbidden words put into the game: {changed}.")
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[ForbiddenWord]:
+        return forbidden_word_list_all()
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def save_model(self, request: HttpRequest, obj: ForbiddenWord, form: forms.ModelForm, change: bool) -> None:
+        data = {field: form.cleaned_data[field] for field in form.changed_data}
+        forbidden_word_update(user=request.user, forbidden_word_id=obj.pk, data=data)
+
+    def delete_model(self, request: HttpRequest, obj: ForbiddenWord) -> None:
+        forbidden_word_delete(user=request.user, forbidden_word_ids=[obj.pk])
+
+    def delete_queryset(self, request: HttpRequest, queryset: QuerySet[ForbiddenWord]) -> None:
+        ids = list(queryset.values_list("pk", flat=True))
+        forbidden_word_delete(user=request.user, forbidden_word_ids=ids)
 
 
 @admin.register(WordFeedback)

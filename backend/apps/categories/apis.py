@@ -7,13 +7,13 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from apps.categories.models import TABOO_WORDS, Category, Word, WordFeedback
+from apps.categories.models import FORBIDDEN_PER_CARD, Category, Word, WordFeedback
 from apps.categories.policies import CategoryPolicy
 from apps.categories.selectors import category_list_with_usage
-from apps.categories.services import taboo_draw, word_draw, word_feedback_save
+from apps.categories.services import card_draw, word_draw, word_feedback_save
 
 MAX_ID = 2**63 - 1
-MAX_TABOO_CARDS = 30
+MAX_CARDS = 30
 
 
 class CategoryListApi(APIView):
@@ -59,26 +59,30 @@ class WordDrawApi(APIView):
         return Response({**self.OutputSerializer(word).data, "round_id": str(uuid.uuid4())})
 
 
-class TabooDrawApi(APIView):
+class CardDrawApi(APIView):
     class InputSerializer(serializers.Serializer):
         categories = serializers.ListField(
             child=serializers.IntegerField(min_value=1, max_value=MAX_ID), max_length=100
         )
-        count = serializers.IntegerField(min_value=1, max_value=MAX_TABOO_CARDS)
+        count = serializers.IntegerField(min_value=1, max_value=MAX_CARDS)
+        forbidden = serializers.BooleanField()
 
     class OutputSerializer(serializers.Serializer):
         id = serializers.IntegerField()
         text = serializers.CharField()
-        taboo = serializers.SerializerMethodField()
+        forbidden = serializers.SerializerMethodField()
 
-        def get_taboo(self, word: Word) -> list[str]:
-            return [hint.text for hint in word.initial_hints[:TABOO_WORDS]]
+        def get_forbidden(self, word: Word) -> list[str]:
+            # Only prefetched when forbidden words are on.
+            return [f.text for f in getattr(word, "initial_forbidden_words", [])[:FORBIDDEN_PER_CARD]]
 
     def post(self, request: Request) -> Response:
         serializer = self.InputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        words = taboo_draw(user=request.user, category_ids=data["categories"], count=data["count"])
+        words = card_draw(
+            user=request.user, category_ids=data["categories"], count=data["count"], forbidden=data["forbidden"]
+        )
         return Response(self.OutputSerializer(words, many=True).data)
 
 

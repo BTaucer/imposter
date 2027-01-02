@@ -48,17 +48,22 @@ Finished rounds are stored as described below; a cancelled one, or one the host 
 without words or roles, at `/api/admin/` under Rooms. Room requests are limited per user;
 the counts are kept in the database, so all server processes share them.
 
-## Taboo
+## Alias
 
-A second game with the same words, for 2 to 6 teams on one phone; open it from your account (the button in the corner of the home screen). One player
-explains a word to their team without saying it, its five forbidden words or anything with the same root.
-The forbidden words are the word's hints: only words with at least five **Initial** hints are used, and with more
-than five, a random five are shown. A guess is +1, a forbidden word −1, a skipped word or one the time ran out on 0.
-There is no target: teams play as many circles as they like. Outcomes can be corrected after a turn, and points between turns.
+A second game with the same words, for 2 to 6 teams on one phone; choose it on the home screen, which lists
+every game (`frontend/lib/games.ts`). One player explains a word to their team without saying it or anything with
+the same root. A random team starts, and in each team everyone explains once, in a random order, before anyone
+explains again. A guess is +1, a skipped word or one the time ran out on 0. There is no target: teams play as many
+circles as they like. Outcomes can be corrected after a turn, and points between turns.
 
-Cards are drawn in batches (`POST /api/words/taboo/`) and count as played words, daily limits included, so Imposter
-and Taboo do not repeat each other's words early. The game itself is kept only on the phone, not on the server.
-The rules are in `frontend/lib/taboo.ts`, the screens in `frontend/components/taboo`.
+With the setting **Zabranjene riječi** on, every card also shows five forbidden words, and saying one is −1. They
+are the word's own **forbidden words**, not its Imposter hints: only words with at least five **Initial** ones are
+drawn, and with more than five, a random five are shown.
+
+Cards are drawn in batches (`POST /api/words/cards/` with `forbidden` true or false) and count as played words,
+daily limits included, so Imposter and Alias do not repeat each other's words early. The game itself is kept only
+on the phone, not on the server. The rules are in `frontend/lib/alias.ts`, the screens in `frontend/components/alias`.
+The name shown to players is `ALIAS_NAME` in `frontend/lib/games.ts`.
 
 ## Stored games
 
@@ -114,6 +119,10 @@ word's page, and `/api/admin/` under Hints lists all of them. A hint has one of 
 To approve suggestions, open Hints, filter by status Suggested, tick them and run the
 action **Use in the game** (or change the status of one on the word's page). A word
 without an initial hint is not drawn.
+
+Forbidden words for Alias work the same way, on the word's page and under Forbidden words, with the same
+statuses and the same action. The starting words (`backend/apps/categories/migrations/seed_general.json`, over
+500 in Općenito) each come with five hints and five forbidden words.
 
 A new icon is one line in `backend/apps/categories/models/category.py` and one in
 `frontend/lib/category-icons.ts`.

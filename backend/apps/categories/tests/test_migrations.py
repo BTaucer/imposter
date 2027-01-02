@@ -1,8 +1,12 @@
+import json
+from pathlib import Path
 from typing import Any
 
 import pytest
 from django.db import IntegrityError, connection
 from django.db.migrations.executor import MigrationExecutor
+
+SEED_GENERAL = Path(__file__).parents[1] / "migrations" / "seed_general.json"
 
 
 @pytest.mark.django_db(transaction=True)
@@ -119,5 +123,64 @@ def test_migrations_move_the_hints_into_their_table_and_back() -> None:
             "Staffova riječ": "njihov trag",
             "Burek": "",
         }
+    finally:
+        _migrate(None)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_seed_general_adds_only_what_is_missing() -> None:
+    seed = json.loads(SEED_GENERAL.read_text(encoding="utf-8"))
+    pizza, renamed = seed[0], seed[1]
+
+    def stored(model: Any, word: Any) -> list[str]:
+        return sorted(model.objects.filter(word=word).values_list("text", flat=True))
+
+    try:
+        apps = _migrate("0012_forbiddenword")
+        Category = apps.get_model("categories", "Category")
+        Category.objects.all().delete()
+        Category.objects.create(name="Moje", position=4)
+
+        # Without its category, the category is made after the others.
+        apps = _migrate(None)
+        Category, Word, Hint, ForbiddenWord = (
+            apps.get_model("categories", name) for name in ["Category", "Word", "Hint", "ForbiddenWord"]
+        )
+        general = Category.objects.get(name="Općenito")
+        assert (general.icon, general.position, general.active) == ("shapes", 5, True)
+        texts = Word.objects.filter(category_id=general.pk).values_list("text", flat=True)
+        assert sorted(texts) == sorted(entry["text"] for entry in seed)
+        word = Word.objects.get(category_id=general.pk, text=pizza["text"])
+        assert stored(Hint, word) == sorted(pizza["hints"])
+        assert stored(ForbiddenWord, word) == sorted(pizza["forbidden"])
+
+        # Staff edits the words; seeding again keeps all of it.
+        Word.objects.filter(pk=word.pk).update(active=False)
+        Hint.objects.filter(word=word, text=pizza["hints"][0]).update(text=pizza["hints"][0].upper())
+        Hint.objects.create(word=word, text="staffov trag")
+        ForbiddenWord.objects.create(word=word, text="staffova zabrana", status="suggested")
+        Word.objects.filter(category_id=general.pk, text=renamed["text"]).update(text="Preimenovano")
+        expected_hints = sorted([pizza["hints"][0].upper(), *pizza["hints"][1:], "staffov trag"])
+
+        _migrate("0012_forbiddenword")  # undoing the seed leaves everything
+        apps = _migrate(None)
+        Word, Hint, ForbiddenWord = (apps.get_model("categories", name) for name in ["Word", "Hint", "ForbiddenWord"])
+        word = Word.objects.get(pk=word.pk)
+        assert not word.active
+        assert stored(Hint, word) == expected_hints
+        assert stored(ForbiddenWord, word) == sorted([*pizza["forbidden"], "staffova zabrana"])
+        assert ForbiddenWord.objects.get(text="staffova zabrana").status == "suggested"
+        # The renamed word stays, and the seed brings its old name back as a new word.
+        assert Word.objects.filter(category_id=general.pk, text="Preimenovano").exists()
+        assert Word.objects.filter(category_id=general.pk, text=renamed["text"]).exists()
+        assert Category.objects.filter(name="Općenito").count() == 1
+        assert Word.objects.filter(category_id=general.pk).count() == len(seed) + 1
+
+        # Seeding again once more changes nothing.
+        counts = [model.objects.count() for model in (Word, Hint, ForbiddenWord)]
+        _migrate("0012_forbiddenword")
+        apps = _migrate(None)
+        models = [apps.get_model("categories", name) for name in ["Word", "Hint", "ForbiddenWord"]]
+        assert [model.objects.count() for model in models] == counts
     finally:
         _migrate(None)

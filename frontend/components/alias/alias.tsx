@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react"
 import { CLOSE, Icon } from "@/components/icons"
 import { Modal } from "@/components/modal"
+import { DECK_BATCH, LOW_DECK, aliasReducer, isCircleDone, loadAlias, nameProblem, saveAlias } from "@/lib/alias"
 import { ApiError, type Category, api } from "@/lib/api"
 import { selectedCategories } from "@/lib/game"
-import { DECK_BATCH, LOW_DECK, isCircleDone, loadTaboo, nameProblem, saveTaboo, tabooReducer } from "@/lib/taboo"
-import { ReadyScreen, ReviewScreen, TabooFinalScreen, TurnScreen } from "./play"
-import { TabooSetup } from "./setup"
+import { AliasFinalScreen, ReadyScreen, ReviewScreen, TurnScreen } from "./play"
+import { AliasSetup } from "./setup"
 
 type Props = {
   categories: Category[] | null
@@ -17,9 +17,12 @@ type Props = {
   onClose: () => void
 }
 
-/** Taboo on one phone. Rendered only in the browser, so the saved game can be read at once. */
-export function TabooGame({ categories, categoriesFailed, onLoadCategories, onForbidden, onClose }: Props) {
-  const [game, dispatch] = useReducer(tabooReducer, null, loadTaboo)
+/** A random number for the order of play. */
+const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]
+
+/** Alias on one phone. Rendered only in the browser, so the saved game can be read at once. */
+export function AliasGame({ categories, categoriesFailed, onLoadCategories, onForbidden, onClose }: Props) {
+  const [game, dispatch] = useReducer(aliasReducer, null, loadAlias)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const drawing = useRef(false)
@@ -28,7 +31,7 @@ export function TabooGame({ categories, categoriesFailed, onLoadCategories, onFo
   const { screen, turn } = game
   const selected = selectedCategories(game.categories, categories ?? [])
 
-  useEffect(() => saveTaboo(game), [game])
+  useEffect(() => saveAlias(game), [game])
 
   // Daily limits change with every card, so ask again on each visit to the setup.
   useEffect(() => {
@@ -36,13 +39,13 @@ export function TabooGame({ categories, categoriesFailed, onLoadCategories, onFo
   }, [screen])
 
   /** Fetches more cards; tells whether it worked. */
-  const draw = useCallback(async (from: number[]) => {
+  const draw = useCallback(async (from: number[], forbidden: boolean) => {
     if (drawing.current) return false
     drawing.current = true
     setBusy(true)
     setError("")
     try {
-      dispatch({ type: "addCards", cards: await api.drawTaboo(from, DECK_BATCH) })
+      dispatch({ type: "addCards", cards: await api.drawCards(from, DECK_BATCH, forbidden), forbidden })
       return true
     } catch (e) {
       if (e instanceof ApiError && e.status === 403) onForbidden()
@@ -57,14 +60,14 @@ export function TabooGame({ categories, categoriesFailed, onLoadCategories, onFo
   // Topped up before the cards run out. After a failure the next played card tries again.
   const low = (screen === "ready" || screen === "turn") && game.deck.length < LOW_DECK
   useEffect(() => {
-    if (low && selected.length) void draw(selected)
+    if (low && selected.length) void draw(selected, game.forbidden)
   }, [low, game.deck.length, screen, categories])
 
   const play = async () => {
     const problem = nameProblem(game.teams)
     if (problem) return setError(problem)
     if (!selected.length) return setError("Za igru odaberi barem jednu kategoriju.")
-    if (game.deck.length || (await draw(selected))) dispatch({ type: "startGame" })
+    if (game.deck.length || (await draw(selected, game.forbidden))) dispatch({ type: "startGame", seed: newSeed() })
   }
 
   const askToQuit = () => {
@@ -85,7 +88,7 @@ export function TabooGame({ categories, categoriesFailed, onLoadCategories, onFo
     error,
     busy,
     onRetry: () => {
-      if (selected.length) void draw(selected)
+      if (selected.length) void draw(selected, game.forbidden)
       else if (!categories) onLoadCategories()
       else setError("Odabrane kategorije više nisu dostupne. Završi igru i odaberi druge.")
     },
@@ -94,9 +97,9 @@ export function TabooGame({ categories, categoriesFailed, onLoadCategories, onFo
     if (screen === "ready") return <ReadyScreen key={game.turns} game={game} dispatch={dispatch} {...supply} onFinish={askToQuit} />
     if (screen === "turn" && turn) return <TurnScreen game={game} turn={turn} dispatch={dispatch} {...supply} />
     if (screen === "review" && turn) return <ReviewScreen game={game} turn={turn} dispatch={dispatch} />
-    if (screen === "final") return <TabooFinalScreen game={game} dispatch={dispatch} />
+    if (screen === "final") return <AliasFinalScreen game={game} dispatch={dispatch} />
     return (
-      <TabooSetup
+      <AliasSetup
         game={game}
         dispatch={(action) => {
           setError("")

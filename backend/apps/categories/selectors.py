@@ -8,6 +8,8 @@ from django.utils import timezone
 from apps.categories.models import (
     Category,
     CategoryQuerySet,
+    ForbiddenWord,
+    ForbiddenWordQuerySet,
     Hint,
     HintQuerySet,
     Word,
@@ -50,17 +52,26 @@ def word_list_all() -> WordQuerySet:
     return Word.objects.all()
 
 
-def word_list_all_with_hint_counts() -> WordQuerySet:
-    """Every word with `initial_hint_count` and `suggested_hint_count`. For the admin."""
+def word_list_all_with_counts() -> WordQuerySet:
+    """Every word with `initial_hint_count`, `suggested_hint_count` and `initial_forbidden_word_count`.
+
+    For the admin.
+    """
     return word_list_all().annotate(
         initial_hint_count=_count_per(hint_list_all().initial(), "word"),
         suggested_hint_count=_count_per(hint_list_all().suggested(), "word"),
+        initial_forbidden_word_count=_count_per(forbidden_word_list_all().initial(), "word"),
     )
 
 
 def hint_list_all() -> HintQuerySet:
     """Every hint, suggested ones included. For staff editing."""
     return Hint.objects.all()
+
+
+def forbidden_word_list_all() -> ForbiddenWordQuerySet:
+    """Every forbidden word, suggested ones included. For staff editing."""
+    return ForbiddenWord.objects.all()
 
 
 def _initial_hints(lookup: str, order: str) -> Prefetch:
@@ -137,15 +148,15 @@ def word_next_for_players(*, players: Iterable[User], category: Category) -> Wor
     ).first()
 
 
-def word_list_for_taboo(*, user: User, category: Category, count: int) -> list[Word]:
-    """Up to `count` random words of the category for Taboo cards, those the user got least often first.
+def word_list_for_cards(*, user: User, category: Category, count: int, forbidden: bool) -> list[Word]:
+    """Up to `count` random words of the category for Alias cards, those the user got least often first.
 
-    Each has its `times_drawn`, and its `initial_hints` in a random order.
+    Each has its `times_drawn`. With `forbidden`, each also has its `initial_forbidden_words` in a random order.
     """
-    words = word_list_all().taboo().filter(category=category)
+    words = word_list_all().for_cards(forbidden=forbidden).filter(category=category)
     times_drawn = _count_per(word_draw_list(user=user), "word")
-    return list(
-        words.annotate(times_drawn=times_drawn)
-        .order_by("times_drawn", "?")
-        .prefetch_related(_initial_hints("hints", "?"))[:count]
-    )
+    words = words.annotate(times_drawn=times_drawn).order_by("times_drawn", "?")
+    if forbidden:
+        initial = forbidden_word_list_all().initial().order_by("?")
+        words = words.prefetch_related(Prefetch("forbidden_words", queryset=initial, to_attr="initial_forbidden_words"))
+    return list(words[:count])

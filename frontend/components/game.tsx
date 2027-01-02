@@ -1,14 +1,16 @@
 "use client"
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react"
+import { forgetAlias } from "@/lib/alias"
 import { ApiError, type Category, NETWORK_ERROR, api } from "@/lib/api"
 import { type Action, duplicateName, initialGame, isScored, newGameKey, pickImposters, playerName, reducer, selectedCategories } from "@/lib/game"
+import type { Opening } from "@/lib/games"
 import { flush, queueFinish, queueRound, setOwner } from "@/lib/outbox"
 import { recall, remember } from "@/lib/online-memory"
 import { cleanCode } from "@/lib/room"
 import { loadGame, saveGame } from "@/lib/storage"
-import { forgetTaboo } from "@/lib/taboo"
 import { type Auth, SignInModal, signedInUser } from "./account"
+import { AliasGame } from "./alias/alias"
 import { CLOSE, Icon } from "./icons"
 import { Modal } from "./modal"
 import { OnlineGame } from "./online/online"
@@ -19,7 +21,6 @@ import { GuessScreen } from "./screens/guess"
 import { PassScreen } from "./screens/pass"
 import { SetupScreen } from "./screens/setup"
 import { ResultScreen, VoteScreen } from "./screens/vote"
-import { TabooGame } from "./taboo/taboo"
 
 const IN_ROUND = ["pass", "discuss", "vote", "result", "guess"]
 /** Keyed by the `?login=` value the backend redirects back with. */
@@ -49,10 +50,8 @@ export function Game() {
   const [busy, setBusy] = useState(false)
   const drawing = useRef(false)
   const [loginProblem, setLoginProblem] = useState("")
-  /** Set while the online game is open; the one-phone game waits behind it, untouched. */
-  const [online, setOnline] = useState(false)
-  /** The same for Taboo. */
-  const [taboo, setTaboo] = useState(false)
+  /** The game open over the one-phone Imposter, which waits behind it, untouched. */
+  const [open, setOpen] = useState<"online" | "alias" | null>(null)
   /** Set while the quit dialog is open; `resume` tells whether the clock was running. */
   const [quitting, setQuitting] = useState<{ resume: boolean } | null>(null)
 
@@ -119,13 +118,13 @@ export function Game() {
 
     // An invitation, or a room this tab was in, opens the online game, after signing in if need be.
     if (recall("imposter-invite") || recall("imposter-online")) void openOnline()
-    else if (recall("imposter-taboo")) void openTaboo()
+    else if (recall("imposter-alias")) void openAlias()
     else {
       void askUser().then(async (user) => {
         if (!signedInUser(user)) return
         // Someone already in a room goes straight into it.
         const answer = await api.room().catch(() => undefined)
-        if (answer?.room) setOnline(true)
+        if (answer?.room) setOpen("online")
       })
     }
   }, [askUser])
@@ -182,8 +181,8 @@ export function Game() {
     categoriesRequest.current = null
     setQuitting(null)
     rawDispatch({ type: "pauseClock", now: Date.now() })
-    if (online) setSignIn({ retry: () => void openOnline() })
-    else if (taboo) setSignIn({ retry: () => void openTaboo() })
+    if (open === "online") setSignIn({ retry: () => void openOnline() })
+    else if (open === "alias") setSignIn({ retry: () => void openAlias() })
     else if (game.screen !== "home") setSignIn({})
   }, [auth])
 
@@ -203,20 +202,22 @@ export function Game() {
     else setSignIn({ retry: () => whenSignedIn(next) })
   }
   const openSetup = () => whenSignedIn(() => dispatch({ type: "show", screen: "setup" }))
-  const openOnline = () => whenSignedIn(() => setOnline(true))
-  const openTaboo = () => {
+  const openOnline = () => whenSignedIn(() => setOpen("online"))
+  const openAlias = () => {
     // Before signing in, which leaves the page and comes back.
-    remember("imposter-taboo", "1")
-    return whenSignedIn(() => setTaboo(true))
+    remember("imposter-alias", "1")
+    return whenSignedIn(() => setOpen("alias"))
   }
-  const closeTaboo = () => {
-    remember("imposter-taboo", null)
-    setTaboo(false)
+  /** What each button on the home screen opens. */
+  const openings: Record<Opening, () => void> = { local: openSetup, online: openOnline, alias: openAlias }
+  const closeAlias = () => {
+    remember("imposter-alias", null)
+    setOpen((was) => (was === "alias" ? null : was))
   }
   const closeOnline = () => {
     remember("imposter-online", null)
     remember("imposter-invite", null)
-    setOnline(false)
+    setOpen((was) => (was === "online" ? null : was))
   }
 
   // On setup without cards because the server could not be asked who is signed in.
@@ -282,8 +283,8 @@ export function Game() {
   const loggedOut = () => {
     finishGame()
     closeOnline()
-    closeTaboo()
-    forgetTaboo()
+    closeAlias()
+    forgetAlias()
     setOwner(null)
     setAuth(null)
     dispatch({ type: "reset" })
@@ -293,7 +294,7 @@ export function Game() {
   const { round } = game
   const user = signedInUser(auth)
   const screen = () => {
-    if (online && user) {
+    if (open === "online" && user) {
       return (
         <OnlineGame
           accountName={user.name}
@@ -305,14 +306,14 @@ export function Game() {
         />
       )
     }
-    if (taboo && user) {
+    if (open === "alias" && user) {
       return (
-        <TabooGame
+        <AliasGame
           categories={categories}
           categoriesFailed={categoriesFailed}
           onLoadCategories={() => void loadCategories().catch(() => {})}
           onForbidden={askUser}
-          onClose={closeTaboo}
+          onClose={closeAlias}
         />
       )
     }
@@ -367,9 +368,7 @@ export function Game() {
       <HomeScreen
         auth={auth}
         waiting={waiting}
-        onPlay={openSetup}
-        onPlayOnline={openOnline}
-        onPlayTaboo={openTaboo}
+        onOpen={(opening) => void openings[opening]()}
         onSignIn={() => whenSignedIn()}
         onLogout={loggedOut}
       />
@@ -379,7 +378,7 @@ export function Game() {
   return (
     <main id="app">
       {screen()}
-      {!online && !taboo && auth !== null && round && IN_ROUND.includes(game.screen) && (
+      {!open && auth !== null && round && IN_ROUND.includes(game.screen) && (
         <button className={`x on-${game.screen}`} aria-label="Napusti igru" onClick={askToQuit}><Icon>{CLOSE}</Icon></button>
       )}
       {quitting && (
@@ -396,11 +395,9 @@ export function Game() {
           invited={recall("imposter-invite") !== null}
           onRetry={() => signIn.retry?.()}
           onClose={() => {
-            remember("imposter-invite", null)
-            remember("imposter-online", null)
             setSignIn(null)
-            setOnline(false)
-            closeTaboo()
+            closeOnline()
+            closeAlias()
           }}
         />
       )}

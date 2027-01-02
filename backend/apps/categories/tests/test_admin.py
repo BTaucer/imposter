@@ -9,6 +9,10 @@ from apps.categories.services import (
     category_create,
     category_delete,
     category_update,
+    forbidden_word_create,
+    forbidden_word_delete,
+    forbidden_word_update,
+    forbidden_word_use,
     hint_create,
     hint_delete,
     hint_update,
@@ -17,13 +21,14 @@ from apps.categories.services import (
     word_delete,
     word_update,
 )
-from apps.categories.tests.helpers import make_word
+from apps.categories.tests.helpers import add_forbidden, make_word
 from apps.users.models import User
 
 pytestmark = pytest.mark.django_db
 
 CATEGORIES = "/api/admin/categories/category/"
 WORDS = "/api/admin/categories/word/"
+FORBIDDEN_WORDS = "/api/admin/categories/forbiddenword/"
 GOOGLE = "/api/auth/google/?next=admin"
 
 
@@ -60,12 +65,22 @@ def category_form(**changes: Any) -> dict[str, Any]:
     }
 
 
-def hint_forms(*rows: dict[str, Any], initial: int = 0) -> dict[str, Any]:
-    """The word page's hint rows; the first `initial` of them exist already."""
-    data: dict[str, Any] = {"hints-TOTAL_FORMS": len(rows), "hints-INITIAL_FORMS": initial}
+def inline_forms(prefix: str, *rows: dict[str, Any], initial: int = 0) -> dict[str, Any]:
+    """Rows of one of the word page's inlines; the first `initial` of them exist already."""
+    data: dict[str, Any] = {f"{prefix}-TOTAL_FORMS": len(rows), f"{prefix}-INITIAL_FORMS": initial}
     for i, row in enumerate(rows):
-        data |= {f"hints-{i}-{field}": value for field, value in row.items()}
+        data |= {f"{prefix}-{i}-{field}": value for field, value in row.items()}
     return data
+
+
+def hint_forms(*rows: dict[str, Any], initial: int = 0) -> dict[str, Any]:
+    """The word page's hint rows, and no forbidden word rows."""
+    return inline_forms("hints", *rows, initial=initial) | inline_forms("forbidden_words")
+
+
+def forbidden_forms(*rows: dict[str, Any], initial: int = 0) -> dict[str, Any]:
+    """The word page's forbidden word rows, and no hint rows."""
+    return inline_forms("forbidden_words", *rows, initial=initial) | inline_forms("hints")
 
 
 def list_form(*words: tuple[Word, str]) -> dict[str, Any]:
@@ -75,7 +90,7 @@ def list_form(*words: tuple[Word, str]) -> dict[str, Any]:
     return data
 
 
-@pytest.mark.parametrize("url", ["/api/admin/", CATEGORIES, WORDS])
+@pytest.mark.parametrize("url", ["/api/admin/", CATEGORIES, WORDS, FORBIDDEN_WORDS])
 def test_signed_out_is_sent_to_google(client: Client, url: str) -> None:
     response = client.get(url, follow=False)
     assert response.status_code == 302
@@ -93,7 +108,7 @@ def test_non_staff_gets_403_without_a_loop(client: Client) -> None:
 
 def test_staff_pages_load(staff: Client, category: Category) -> None:
     assert staff.get("/api/admin/login/")["Location"] == "/api/admin/"
-    for url in ["/api/admin/", CATEGORIES, WORDS, f"{CATEGORIES}add/", f"{WORDS}add/"]:
+    for url in ["/api/admin/", CATEGORIES, WORDS, FORBIDDEN_WORDS, f"{CATEGORIES}add/", f"{WORDS}add/"]:
         assert staff.get(url).status_code == 200, url
     assert staff.get(f"{CATEGORIES}{category.pk}/change/").status_code == 200
     assert staff.get(f"{WORDS}?q=one&category__id__exact={category.pk}&active__exact=1").status_code == 200
@@ -187,6 +202,7 @@ def test_services_need_active_staff(category: Category, is_staff: bool, is_activ
     user.is_active = is_active
     word = category.words.first()
     hint = word.hints.first()
+    forbidden = add_forbidden(word, "x")[0]
     calls = [
         lambda: category_create(
             user=user, name="x", icon="star", required_role="basic", daily_limit=None, position=0, active=True
@@ -198,6 +214,10 @@ def test_services_need_active_staff(category: Category, is_staff: bool, is_activ
         lambda: hint_update(user=user, hint_id=hint.pk, data={}),
         lambda: hint_delete(user=user, hint_ids=[hint.pk]),
         lambda: hint_use(user=user, hint_ids=[hint.pk]),
+        lambda: forbidden_word_create(user=user, word=word, text="y", status="initial"),
+        lambda: forbidden_word_update(user=user, forbidden_word_id=forbidden.pk, data={}),
+        lambda: forbidden_word_delete(user=user, forbidden_word_ids=[forbidden.pk]),
+        lambda: forbidden_word_use(user=user, forbidden_word_ids=[forbidden.pk]),
         lambda: word_update(user=user, word_id=word.pk, data={}),
         lambda: word_delete(user=user, word_ids=[word.pk]),
     ]

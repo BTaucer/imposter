@@ -37,10 +37,10 @@ export function SignInModal({ unreachable, invited, onRetry, onClose }: { unreac
   )
 }
 
-type Props = { auth: Auth; onSignIn: () => void; onLogout: () => void; onPlayTaboo: () => void }
+type Props = { auth: Auth; onSignIn: () => void; onLogout: () => void }
 
 /** The button in the corner of the home screen, hidden until the server has been asked. */
-export function AccountButton({ auth, onSignIn, onLogout, onPlayTaboo }: Props) {
+export function AccountButton({ auth, onSignIn, onLogout }: Props) {
   const [open, setOpen] = useState(false)
   const [error, setError] = useState("")
   const user = signedInUser(auth)
@@ -74,8 +74,7 @@ export function AccountButton({ auth, onSignIn, onLogout, onPlayTaboo }: Props) 
             <span className="role">{ROLE_NAMES[user.role]}</span>
           </p>
           {error && <p className="err" role="alert">{error}</p>}
-          <button className="btn" onClick={onPlayTaboo}>Igraj Taboo</button>
-          <button className="txt" onClick={logout}>Odjavi se</button>
+          <button className="btn" onClick={logout}>Odjavi se</button>
           {/* A plain link: the admin is Django's, outside this app. */}
           {user.role === "admin" && <a className="txt" href="/api/admin/">Administracija</a>}
           <button className="txt" onClick={() => setOpen(false)}>Zatvori</button>

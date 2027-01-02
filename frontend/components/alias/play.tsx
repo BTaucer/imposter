@@ -3,15 +3,15 @@ import { Pawn } from "@/components/pawn"
 import { Leaderboard } from "@/components/screens/board"
 import { Clock } from "@/components/screens/discuss"
 import { Stepper } from "@/components/settings"
-import type { TabooCard } from "@/lib/api"
-import { useTapGuard } from "@/lib/tap-guard"
 import {
-  NEXT_OUTCOME, type Outcome, POINTS, type Taboo, type TabooAction, type Turn, leadingTeams, memberName, onTurn, circle, remainingMs, teamName, turnPoints,
-} from "@/lib/taboo"
+  type Alias, type AliasAction, type Outcome, POINTS, type Turn, circle, leadingTeams, memberName, nextOutcome, onTurn, remainingMs, teamName, turnPoints,
+} from "@/lib/alias"
+import type { AliasCard } from "@/lib/api"
+import { useTapGuard } from "@/lib/tap-guard"
 import { useWakeLock } from "@/lib/wake-lock"
-import { TabooRulesButton } from "./rules"
+import { AliasRulesButton } from "./rules"
 
-type Props = { game: Taboo; dispatch: Dispatch<TabooAction> }
+type Props = { game: Alias; dispatch: Dispatch<AliasAction> }
 /** `onRetry` asks for more cards. */
 type Supply = { error: string; busy: boolean; onRetry: () => void }
 type Ending = { onFinish: () => void }
@@ -60,9 +60,9 @@ export function ReadyScreen({ game, dispatch, error, busy, onRetry, onFinish }: 
       </div>
       <div className="scr">
         <div className="w">
-          <p className="blk notice">Uzmi mobitel i sakrij ga od svoje ekipe. Protivnici gledaju s tobom.</p>
+          <p className="blk notice">{game.forbidden ? "Uzmi mobitel i sakrij ga od svoje ekipe. Protivnici gledaju s tobom." : "Uzmi mobitel i sakrij ga od svoje ekipe."}</p>
           <Standing game={game} dispatch={dispatch} />
-          <TabooRulesButton />
+          <AliasRulesButton forbidden={game.forbidden} />
         </div>
       </div>
       <div className="w foot">
@@ -76,20 +76,22 @@ export function ReadyScreen({ game, dispatch, error, busy, onRetry, onFinish }: 
   )
 }
 
-/** One card. Rendered with its id as the key, so a double tap does not judge the next one too. */
-function CardInPlay({ card, onPlay }: { card: TabooCard; onPlay: (outcome: Outcome) => void }) {
+/** One card, with its forbidden words if the game has them. Rendered with its id as the key, so a double tap does not judge the next one too. */
+function CardInPlay({ card, forbidden, onPlay }: { card: AliasCard; forbidden: boolean; onPlay: (outcome: Outcome) => void }) {
   const guarded = useTapGuard()
   const longest = Math.max(6, ...card.text.split(/\s/).map((part) => part.length))
   return (
     <>
       <div className="scr">
-        <div className="w tcard">
+        <div className="w acard">
           <h1 style={{ "--len": longest } as CSSProperties}>{card.text}</h1>
-          <ul aria-label="Zabranjene riječi">{card.taboo.map((word) => <li key={word}>{word}</li>)}</ul>
+          {forbidden && card.forbidden.length > 0 && (
+            <ul aria-label="Zabranjene riječi">{card.forbidden.map((word) => <li key={word}>{word}</li>)}</ul>
+          )}
         </div>
       </div>
       <div className="w foot judge">
-        <button className="btn" onClick={guarded(() => onPlay("taboo"))}>Taboo</button>
+        {forbidden && <button className="btn" onClick={guarded(() => onPlay("forbidden"))}>Zabranjeno</button>}
         <button className="btn inv" onClick={guarded(() => onPlay("skip"))}>Preskoči</button>
         <button className="btn ok" onClick={guarded(() => onPlay("hit"))}>Točno</button>
       </div>
@@ -117,7 +119,7 @@ export function TurnScreen({ game, turn, dispatch, error, busy, onRetry }: Props
 
   const card = game.deck[0]
   return (
-    <section className="s time tturn">
+    <section className="s time aturn">
       <div className="w tbar">
         <Clock seconds={Math.ceil(left / 1000)} />
         <button className="pz" onClick={() => dispatch({ type: running ? "pause" : "resume", now: Date.now() })}>{running ? "Pauza" : "Nastavi"}</button>
@@ -126,7 +128,7 @@ export function TurnScreen({ game, turn, dispatch, error, busy, onRetry }: Props
       {!running ? (
         <div className="mid"><h2>Pauza</h2></div>
       ) : card ? (
-        <CardInPlay key={card.id} card={card} onPlay={(outcome) => dispatch({ type: "play", card: card.id, outcome })} />
+        <CardInPlay key={card.id} card={card} forbidden={game.forbidden} onPlay={(outcome) => dispatch({ type: "play", card: card.id, outcome })} />
       ) : (
         <>
           <div className="mid w"><h2 role="status">{busy ? "Učitavanje…" : error || "Nema više riječi."}</h2></div>
@@ -140,7 +142,7 @@ export function TurnScreen({ game, turn, dispatch, error, busy, onRetry }: Props
   )
 }
 
-const OUTCOMES: Record<Outcome, string> = { hit: "Pogođeno", taboo: "Taboo", skip: "Nije pogođeno" }
+const OUTCOMES: Record<Outcome, string> = { hit: "Pogođeno", forbidden: "Zabranjeno", skip: "Nije pogođeno" }
 
 /** After a turn: every word with its outcome, which a tap changes. */
 export function ReviewScreen({ game, turn, dispatch }: Props & { turn: Turn }) {
@@ -160,7 +162,7 @@ export function ReviewScreen({ game, turn, dispatch }: Props & { turn: Turn }) {
           <ul className="played">
             {turn.played.map(({ card, outcome }, index) => (
               <li key={card.id}>
-                <button className={outcome} onClick={() => dispatch({ type: "correct", index, outcome: NEXT_OUTCOME[outcome] })}>
+                <button className={outcome} onClick={() => dispatch({ type: "correct", index, outcome: nextOutcome(game.forbidden, outcome) })}>
                   <b>{card.text}</b>
                   <small>{OUTCOMES[outcome]}</small>
                   <i>{signed(POINTS[outcome])}</i>
@@ -175,7 +177,7 @@ export function ReviewScreen({ game, turn, dispatch }: Props & { turn: Turn }) {
   )
 }
 
-export function TabooFinalScreen({ game, dispatch }: Props) {
+export function AliasFinalScreen({ game, dispatch }: Props) {
   const winners = leadingTeams(game.teams)
   const names = winners.map((i) => teamName(game.teams, i))
   return (

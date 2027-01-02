@@ -1,5 +1,5 @@
 /** What the online game, and which game is open, is remembered on this phone. Nothing secret: no words, roles or votes. */
-type Key = "imposter-name" | "imposter-invite" | "imposter-online" | "imposter-taboo"
+type Key = "imposter-name" | "imposter-invite" | "imposter-online" | "imposter-alias"
 
 /** The name stays for good; the rest only for this tab, through signing in and reloads. */
 const store = (key: Key) => (key === "imposter-name" ? localStorage : sessionStorage)

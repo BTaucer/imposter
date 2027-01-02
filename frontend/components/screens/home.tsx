@@ -1,36 +1,61 @@
 import Link from "next/link"
-import { useEffect, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import { AccountButton, type Auth } from "@/components/account"
+import { AliasRulesButton } from "@/components/alias/rules"
 import { CrowdScene } from "@/components/pawn"
-import { RULES_PATH } from "@/lib/site"
+import { GAMES, type GameInfo, type Opening } from "@/lib/games"
+import { SITE_NAME } from "@/lib/site"
 import { SLOGANS } from "@/lib/slogans"
 
-/** `waiting` while a tap on either play button waits to hear who is signed in. */
-type Props = { auth: Auth; waiting: boolean; onPlay: () => void; onPlayOnline: () => void; onPlayTaboo: () => void; onSignIn: () => void; onLogout: () => void }
+/** `waiting` while a tap on a play button waits to hear who is signed in. */
+type Props = { auth: Auth; waiting: boolean; onOpen: (opening: Opening) => void; onSignIn: () => void; onLogout: () => void }
 
-export function HomeScreen({ auth, waiting, onPlay, onPlayOnline, onPlayTaboo, onSignIn, onLogout }: Props) {
-  const [online, setOnline] = useState(false)
+/** The rules of the games that have no page for them. */
+const RULES_DIALOGS: Record<string, ReactNode> = { alias: <AliasRulesButton /> }
+
+/** One game: what it is, its ways to play and its rules. */
+function GameCard({ game, waiting, onOpen }: { game: GameInfo; waiting: boolean; onOpen: (opening: Opening) => void }) {
+  const titleId = `game-${game.id}`
+  return (
+    <li>
+      <article className="gm" aria-labelledby={titleId}>
+        <div className="gm-h">
+          <h2 id={titleId}>{game.name}</h2>
+          <small>{game.players}</small>
+        </div>
+        <p>{game.tagline}</p>
+        <div className="gm-ways">
+          {game.ways.map(({ opens, label }, i) => (
+            <button key={opens} className={i ? "btn inv" : "btn"} disabled={waiting} aria-label={`${game.name}: ${label}`} onClick={() => onOpen(opens)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {game.rulesPath ? <Link className="txt" href={game.rulesPath}>{`Kako se igra ${game.name}`}</Link> : RULES_DIALOGS[game.id]}
+      </article>
+    </li>
+  )
+}
+
+export function HomeScreen({ auth, waiting, onOpen, onSignIn, onLogout }: Props) {
   /** Picked in the browser: the page itself is built once, the same for everyone. */
   const [slogan, setSlogan] = useState("")
   useEffect(() => setSlogan(SLOGANS[Math.floor(Math.random() * SLOGANS.length)]), [])
   return (
     <section className="s home">
-      <AccountButton auth={auth} onSignIn={onSignIn} onLogout={onLogout} onPlayTaboo={onPlayTaboo} />
+      <AccountButton auth={auth} onSignIn={onSignIn} onLogout={onLogout} />
       <div className="hero">
-        <h1>Imposter</h1>
+        <h1>{SITE_NAME}</h1>
         <p className="sub w">Nema do hrvatskog Impostera.</p>
         <p className="w slogan">{slogan && <span>{slogan}</span>}</p>
         <div className="scene"><CrowdScene /></div>
       </div>
       <div className="panel accent">
         <div className="w foot">
-          <div className="seg" role="group">
-            <button aria-pressed={!online} onClick={() => setOnline(false)}>Offline</button>
-            <button aria-pressed={online} onClick={() => setOnline(true)}>Online</button>
-          </div>
-          <p className="note">{online ? "Svatko na svom mobitelu." : "Dodajte mobitel ukrug oko stola."}</p>
-          <button className="btn inv" disabled={waiting} onClick={online ? onPlayOnline : onPlay}>{online ? "Igraj online" : "Igraj"}</button>
-          <Link className="txt" href={RULES_PATH}>Kako se igra</Link>
+          <h2 className="sr">Igre</h2>
+          <ul className="games">
+            {GAMES.map((game) => <GameCard key={game.id} game={game} waiting={waiting} onOpen={onOpen} />)}
+          </ul>
         </div>
       </div>
     </section>

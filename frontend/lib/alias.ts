@@ -1,5 +1,5 @@
-/** The rules of Taboo, free of React and of the network. Played on one phone, in teams. */
-import type { Category, TabooCard } from "./api"
+/** The rules of Alias, free of React and of the network. Played on one phone, in teams. */
+import type { AliasCard, Category } from "./api"
 import { defaultName, selectedCategories, toggled } from "./game"
 
 export const MIN_TEAMS = 2
@@ -14,8 +14,8 @@ export const DECK_BATCH = 20
 
 export type Screen = "setup" | "ready" | "turn" | "review" | "final"
 export type Team = { name: string; color: number; members: string[]; points: number }
-export type Outcome = "hit" | "taboo" | "skip"
-export type Played = { card: TabooCard; outcome: Outcome }
+export type Outcome = "hit" | "forbidden" | "skip"
+export type Played = { card: AliasCard; outcome: Outcome }
 
 export type Turn = {
   played: Played[]
@@ -24,32 +24,38 @@ export type Turn = {
   runningSince: number | null
 }
 
-export type Taboo = {
+export type Alias = {
   screen: Screen
   teams: Team[]
   seconds: number
+  /** Whether every card comes with five words that may not be said. Off is the classic game. */
+  forbidden: boolean
   /** Chosen category ids; `null` until the player has chosen. */
   categories: number[] | null
   /** Cards waiting to be played; the first is on the screen during a turn. */
-  deck: TabooCard[]
-  /** Finished turns of this game. Whose turn it is follows from it. */
+  deck: AliasCard[]
+  /** Finished turns of this game. Whose turn it is follows from it and from `seed`. */
   turns: number
+  /** Drawn when the game starts; the team that begins and the order of the explainers follow from it. */
+  seed: number
   turn: Turn | null
 }
 
 const newTeam = (color: number): Team => ({ name: "", color, members: ["", ""], points: 0 })
 
-export const initialTaboo: Taboo = {
+export const initialAlias: Alias = {
   screen: "setup",
   teams: [newTeam(0), newTeam(1)],
   seconds: 60,
+  forbidden: false,
   categories: null,
   deck: [],
   turns: 0,
+  seed: 0,
   turn: null,
 }
 
-export type TabooAction =
+export type AliasAction =
   | { type: "addTeam" }
   | { type: "removeTeam"; team: number }
   | { type: "renameTeam"; team: number; name: string }
@@ -57,9 +63,12 @@ export type TabooAction =
   | { type: "removeMember"; team: number; member: number }
   | { type: "renameMember"; team: number; member: number; name: string }
   | { type: "setSeconds"; seconds: number }
+  | { type: "setForbidden"; forbidden: boolean }
   | { type: "toggleCategory"; id: number; available: Category[] }
-  | { type: "addCards"; cards: TabooCard[] }
-  | { type: "startGame" }
+  /** `forbidden` is what the cards were drawn with, so that a late answer to an earlier setting is dropped. */
+  | { type: "addCards"; cards: AliasCard[]; forbidden: boolean }
+  /** `seed` is random, drawn by the caller. */
+  | { type: "startGame"; seed: number }
   | { type: "startTurn"; now: number }
   /** `card` is the one that was on the screen, so that a late tap does not judge the next one. */
   | { type: "play"; card: number; outcome: Outcome }
@@ -77,27 +86,71 @@ export type TabooAction =
 export const teamName = (teams: Team[], i: number) => teams[i].name.trim() || `Ekipa ${i + 1}`
 export const memberName = (team: Team, i: number) => team.members[i].trim() || defaultName(i)
 
-export const POINTS: Record<Outcome, number> = { hit: 1, taboo: -1, skip: 0 }
-export const NEXT_OUTCOME: Record<Outcome, Outcome> = { hit: "taboo", taboo: "skip", skip: "hit" }
+export const POINTS: Record<Outcome, number> = { hit: 1, forbidden: -1, skip: 0 }
+
+/** The outcomes a card can have, in the order a tap on the review screen goes through them. */
+export const outcomes = (forbidden: boolean): Outcome[] => (forbidden ? ["hit", "forbidden", "skip"] : ["hit", "skip"])
+
+export function nextOutcome(forbidden: boolean, outcome: Outcome): Outcome {
+  const all = outcomes(forbidden)
+  return all[(all.indexOf(outcome) + 1) % all.length]
+}
 
 export const turnPoints = (turn: Turn) => turn.played.reduce((sum, { outcome }) => sum + POINTS[outcome], 0)
 
-/** The team on turn and its member who explains. Teams alternate, and so do the members of each. */
-export function onTurn({ teams, turns }: Pick<Taboo, "teams" | "turns">): { team: number; member: number } {
-  const team = turns % teams.length
-  return { team, member: Math.floor(turns / teams.length) % teams[team].members.length }
+/** Numbers from 0 to 1, the same ones for the same seed (mulberry32). */
+function randoms(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = Math.imul(a ^ (a >>> 15), a | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const below = (random: () => number, n: number) => Math.floor(random() * n)
+const swap = (list: number[], i: number, j: number) => {
+  [list[i], list[j]] = [list[j], list[i]]
+}
+
+/** The team that begins. */
+export const firstTeam = ({ teams, seed }: Pick<Alias, "teams" | "seed">) => below(randoms(seed), teams.length)
+
+/**
+ * The member who explains in a team's `nth` turn, from 0. Everybody explains once in a random order
+ * before anybody does again, and the order is drawn anew each time, never with the same member twice in a row.
+ */
+export function explainer(members: number, seed: number, team: number, nth: number): number {
+  // Each team has numbers of its own, so that its order does not depend on the others.
+  const random = randoms(seed + Math.imul(team + 1, 0x9e3779b9))
+  let order: number[] = []
+  for (let cycle = 0; cycle <= Math.floor(nth / members); cycle++) {
+    const last = order.at(-1)
+    order = Array.from({ length: members }, (_, i) => i)
+    for (let i = members - 1; i > 0; i--) swap(order, i, below(random, i + 1))
+    if (members > 1 && order[0] === last) swap(order, 0, 1 + below(random, members - 1))
+  }
+  return order[nth % members]
+}
+
+/** The team on turn and its member who explains. Teams alternate in a fixed order from a random one. */
+export function onTurn(game: Pick<Alias, "teams" | "turns" | "seed">): { team: number; member: number } {
+  const { teams, turns, seed } = game
+  const team = (firstTeam(game) + turns) % teams.length
+  return { team, member: explainer(teams[team].members.length, seed, team, Math.floor(turns / teams.length)) }
 }
 
 /** The circle being played, from 1. In each, every team has one turn. */
-export const circle = ({ teams, turns }: Pick<Taboo, "teams" | "turns">) => Math.floor(turns / teams.length) + 1
+export const circle = ({ teams, turns }: Pick<Alias, "teams" | "turns">) => Math.floor(turns / teams.length) + 1
 
 /** Whether every team has had as many turns. */
-export const isCircleDone = ({ teams, turns }: Pick<Taboo, "teams" | "turns">) => turns % teams.length === 0
+export const isCircleDone = ({ teams, turns }: Pick<Alias, "teams" | "turns">) => turns % teams.length === 0
 
 const elapsedMs = (turn: Turn, now: number) =>
   turn.elapsed + (turn.runningSince === null ? 0 : Math.max(0, now - turn.runningSince))
 
-export const remainingMs = (game: Taboo, turn: Turn, now: number) =>
+export const remainingMs = (game: Alias, turn: Turn, now: number) =>
   Math.max(0, game.seconds * 1000 - elapsedMs(turn, now))
 
 export const stopped = (turn: Turn, now: number): Turn => ({ ...turn, elapsed: elapsedMs(turn, now), runningSince: null })
@@ -125,12 +178,13 @@ export function nameProblem(teams: Team[]): string | null {
 
 const withoutPoints = (teams: Team[]) => teams.map((t) => ({ ...t, points: 0 }))
 
-export function tabooReducer(game: Taboo, action: TabooAction): Taboo {
+export function aliasReducer(game: Alias, action: AliasAction): Alias {
   const { teams, turn, deck } = game
-  const withTeam = (index: number, change: (team: Team) => Team): Taboo => ({
+  const withTeam = (index: number, change: (team: Team) => Team): Alias => ({
     ...game,
     teams: teams.map((t, i) => (i === index ? change(t) : t)),
   })
+  const allowed = (outcome: Outcome) => outcomes(game.forbidden).includes(outcome)
   switch (action.type) {
     case "addTeam": {
       if (teams.length >= MAX_TEAMS) return game
@@ -151,6 +205,10 @@ export function tabooReducer(game: Taboo, action: TabooAction): Taboo {
       return withTeam(action.team, (t) => ({ ...t, members: t.members.map((m, i) => (i === action.member ? action.name : m)) }))
     case "setSeconds":
       return { ...game, seconds: Math.max(SECONDS.min, Math.min(SECONDS.max, action.seconds)) }
+    case "setForbidden":
+      // The cards are drawn with or without their forbidden words.
+      if (game.screen !== "setup" || game.forbidden === action.forbidden) return game
+      return { ...game, forbidden: action.forbidden, deck: [] }
     case "toggleCategory": {
       const gone = !!game.categories?.length && !action.available.some((c) => game.categories!.includes(c.id))
       const chosen = gone || !game.categories ? selectedCategories(null, action.available) : game.categories
@@ -158,17 +216,18 @@ export function tabooReducer(game: Taboo, action: TabooAction): Taboo {
       return { ...game, categories: toggled(chosen, action.id), deck: [] }
     }
     case "addCards": {
+      if (action.forbidden !== game.forbidden) return game
       const known = new Set([...deck, ...(turn?.played.map((p) => p.card) ?? [])].map((c) => c.id))
       return { ...game, deck: [...deck, ...action.cards.filter((c) => !known.has(c.id))] }
     }
     case "startGame":
-      return { ...game, screen: "ready", teams: withoutPoints(teams), turns: 0, turn: null }
+      return { ...game, screen: "ready", teams: withoutPoints(teams), turns: 0, seed: action.seed, turn: null }
     case "startTurn":
       if (game.screen !== "ready" || !deck.length) return game
       return { ...game, screen: "turn", turn: { played: [], elapsed: 0, runningSince: action.now } }
     case "play": {
       const [card, ...rest] = deck
-      if (game.screen !== "turn" || !turn || turn.runningSince === null || card?.id !== action.card) return game
+      if (game.screen !== "turn" || !turn || turn.runningSince === null || card?.id !== action.card || !allowed(action.outcome)) return game
       return { ...game, deck: rest, turn: { ...turn, played: [...turn.played, { card, outcome: action.outcome }] } }
     }
     case "pause":
@@ -184,7 +243,7 @@ export function tabooReducer(game: Taboo, action: TabooAction): Taboo {
       return { ...game, screen: "review", deck: rest, turn: { ...stopped(turn, action.now), played } }
     }
     case "correct":
-      if (game.screen !== "review" || !turn) return game
+      if (game.screen !== "review" || !turn || !allowed(action.outcome)) return game
       return { ...game, turn: { ...turn, played: turn.played.map((p, i) => (i === action.index ? { ...p, outcome: action.outcome } : p)) } }
     case "confirm": {
       if (game.screen !== "review" || !turn) return game
@@ -197,17 +256,19 @@ export function tabooReducer(game: Taboo, action: TabooAction): Taboo {
       return withTeam(action.team, (t) => ({ ...t, points: t.points + action.by }))
     case "finish":
       // A turn in progress does not count. Without a finished one there is no standing to show.
-      return game.turns ? { ...game, screen: "final", turn: null } : tabooReducer(game, { type: "reset" })
+      return game.turns ? { ...game, screen: "final", turn: null } : aliasReducer(game, { type: "reset" })
     case "reset":
       return { ...game, screen: "setup", teams: withoutPoints(teams), turns: 0, turn: null }
   }
 }
 
-const KEY = "taboo-v1"
+const KEY = "alias-v1"
+/** Where the game was kept before it was called Alias; read once and removed. */
+const OLD_KEY = "taboo-v1"
 /** A game this recent continues where it was; after that only teams and settings are kept. */
 const RESUME_MS = 3 * 60 * 60 * 1000
 
-export function saveTaboo(game: Taboo): void {
+export function saveAlias(game: Alias): void {
   try {
     localStorage.setItem(KEY, JSON.stringify({ savedAt: Date.now(), game }))
   } catch {
@@ -215,20 +276,24 @@ export function saveTaboo(game: Taboo): void {
   }
 }
 
-export function loadTaboo(): Taboo {
+export function loadAlias(): Alias {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? "null")
-    if (!(saved?.game?.teams?.length >= MIN_TEAMS)) return initialTaboo
-    const game: Taboo = { ...initialTaboo, ...saved.game }
-    if (Date.now() - saved.savedAt >= RESUME_MS) return { ...tabooReducer(game, { type: "reset" }), deck: [] }
+    const old = localStorage.getItem(OLD_KEY)
+    localStorage.removeItem(OLD_KEY)
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? old ?? "null")
+    if (!(saved?.game?.teams?.length >= MIN_TEAMS)) return initialAlias
+    const game: Alias = { ...initialAlias, ...saved.game }
+    // A game saved before the order was random, or its cards before they had `forbidden`, starts over with its teams.
+    const outdated = typeof saved.game.seed !== "number" || typeof saved.game.forbidden !== "boolean"
+    if (outdated || Date.now() - saved.savedAt >= RESUME_MS) return { ...aliasReducer(game, { type: "reset" }), deck: [] }
     // A turn cut off by a reload waits, paused, and does not lose the time in between.
     return game.turn ? { ...game, turn: stopped(game.turn, saved.savedAt) } : game
   } catch {
-    return initialTaboo
+    return initialAlias
   }
 }
 
 /** For the next person who signs in: no game and no cards. The names of the teams may stay. */
-export function forgetTaboo(): void {
-  saveTaboo({ ...tabooReducer(loadTaboo(), { type: "reset" }), deck: [] })
+export function forgetAlias(): void {
+  saveAlias({ ...aliasReducer(loadAlias(), { type: "reset" }), deck: [] })
 }

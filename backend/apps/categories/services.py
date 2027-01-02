@@ -7,16 +7,17 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
 
-from apps.categories.models import Category, Hint, Word, WordDraw, WordFeedback
+from apps.categories.models import Category, ForbiddenWord, Hint, Word, WordDraw, WordFeedback
 from apps.categories.policies import CategoryAccess, CategoryPolicy, ContentPolicy
 from apps.categories.selectors import (
     category_list_all,
     category_list_with_usage,
+    forbidden_word_list_all,
     hint_list_all,
     word_feedback_list_all,
     word_get,
     word_list_all,
-    word_list_for_taboo,
+    word_list_for_cards,
     word_next_for_players,
 )
 from apps.core.exceptions import ApplicationError
@@ -64,20 +65,21 @@ def word_draw(*, user: User, category_ids: list[int], others: Sequence[User] = (
 
 
 @transaction.atomic
-def taboo_draw(*, user: User, category_ids: list[int], count: int) -> list[Word]:
-    """Draw words for up to `count` Taboo cards, from all the chosen categories together.
+def card_draw(*, user: User, category_ids: list[int], count: int, forbidden: bool) -> list[Word]:
+    """Draw words for up to `count` Alias cards, from all the chosen categories together.
 
     Each counts against its category's daily limit, like the word of an Imposter round.
-    There are fewer when the words or the limits run out.
+    There are fewer when the words or the limits run out. With `forbidden`, only words
+    that have enough forbidden words come.
     """
     user = user_lock(user=user)
     words: list[Word] = []
     for category in _open_categories(user=user, category_ids=category_ids):
         left = CategoryPolicy.words_left(user=user, category=category)
         wanted = count if left is None else min(count, left)
-        words += word_list_for_taboo(user=user, category=category, count=wanted)
+        words += word_list_for_cards(user=user, category=category, count=wanted, forbidden=forbidden)
     if not words:
-        raise ApplicationError("Odabrane kategorije nemaju riječi za Taboo. Odaberi drugu.")
+        raise ApplicationError("Odabrane kategorije nemaju riječi za Alias. Odaberi drugu.")
     secrets.SystemRandom().shuffle(words)
     words.sort(key=lambda word: word.times_drawn)  # stable: random among the equally often drawn
     words = words[:count]
@@ -227,3 +229,37 @@ def hint_use(*, user: User, hint_ids: list[int]) -> int:
     _check_can_manage(user=user)
     suggested = hint_list_all().suggested().filter(pk__in=hint_ids)
     return suggested.update(status=Hint.Status.INITIAL, updated_at=timezone.now())
+
+
+@transaction.atomic
+def forbidden_word_create(*, user: User, word: Word, text: str, status: str) -> ForbiddenWord:
+    _check_can_manage(user=user)
+    forbidden_word = ForbiddenWord(word=word, text=text, status=status)
+    forbidden_word.full_clean()
+    forbidden_word.save()
+    return forbidden_word
+
+
+@transaction.atomic
+def forbidden_word_update(*, user: User, forbidden_word_id: int, data: dict[str, Any]) -> ForbiddenWord:
+    _check_can_manage(user=user)
+    forbidden_word = forbidden_word_list_all().select_for_update().get(pk=forbidden_word_id)
+    for field, value in data.items():
+        setattr(forbidden_word, field, value)
+    forbidden_word.full_clean()
+    forbidden_word.save()
+    return forbidden_word
+
+
+@transaction.atomic
+def forbidden_word_delete(*, user: User, forbidden_word_ids: list[int]) -> None:
+    _check_can_manage(user=user)
+    forbidden_word_list_all().filter(pk__in=forbidden_word_ids).delete()
+
+
+@transaction.atomic
+def forbidden_word_use(*, user: User, forbidden_word_ids: list[int]) -> int:
+    """Put suggested forbidden words into the game. Returns how many changed."""
+    _check_can_manage(user=user)
+    suggested = forbidden_word_list_all().suggested().filter(pk__in=forbidden_word_ids)
+    return suggested.update(status=ForbiddenWord.Status.INITIAL, updated_at=timezone.now())
