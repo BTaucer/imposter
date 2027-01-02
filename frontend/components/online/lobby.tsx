@@ -4,10 +4,11 @@ import { Modal } from "@/components/modal"
 import { Pawn } from "@/components/pawn"
 import { RulesButton } from "@/components/rules"
 import { Leaderboard } from "@/components/screens/board"
-import { CategoryPicker, ImposterSettings } from "@/components/settings"
+import { CategoryPicker, ImposterSettings, PointsSettings, TimeLimitSettings, imposterPointRows } from "@/components/settings"
 import type { Category } from "@/lib/api"
-import { MAX_PLAYERS, MIN_PLAYERS, maxImposters, selectedCategories, toggled } from "@/lib/game"
-import type { Member, Room, RoomClient, Settings } from "@/lib/room"
+import { MAX_PLAYERS, MIN_PLAYERS, initialGame, maxImposters, selectedCategories, toggled } from "@/lib/game"
+import { isDefault, reset } from "@/lib/game-settings"
+import { type Member, type Room, type RoomClient, type Settings, roomSettings, settingsCommand } from "@/lib/room"
 import { ShareLink } from "./share"
 import { Tap } from "./tap"
 
@@ -25,12 +26,15 @@ type Props = {
 export function Lobby({ room, client, busy, categories, categoriesFailed, onLoadCategories, onLeave }: Props) {
   const { me, members, requests, game, last_game } = room
   const [removing, setRemoving] = useState<Member | null>(null)
-  const settings: Settings = room.settings ?? { imposters: 1, hints_on: true, categories: [] }
+  const { settings, categories: chosen } = roomSettings(room)
+  /** The minutes the time limit comes back with when it is turned on again. */
+  const [minutes, setMinutes] = useState(settings.timer ?? initialGame.minutes)
   const players = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, members.length))
   const imposters = Math.max(1, Math.min(settings.imposters, maxImposters(players)))
   // The server starts a room with the same categories chosen as on one phone.
-  const selected = categories ? selectedCategories(settings.categories, categories) : settings.categories
-  const current: Settings = { imposters, hints_on: settings.hints_on, categories: selected }
+  const selected = categories ? selectedCategories(chosen, categories) : chosen
+  const current: Settings = { ...settings, imposters }
+  const customPoints = !isDefault("imposter", settings.points, ["points"])
   const reason =
     members.length < MIN_PLAYERS ? `Potrebna su barem ${MIN_PLAYERS} igrača.`
       : members.length > MAX_PLAYERS ? `Najviše je ${MAX_PLAYERS} igrača.`
@@ -42,15 +46,19 @@ export function Lobby({ room, client, busy, categories, categoriesFailed, onLoad
     if (me.is_host || !categories) onLoadCategories()
   }, [me.is_host])
 
-  const change = (patch: Partial<Settings>) => void client.send("current/settings/", { ...current, ...patch })
+  const change = (patch: Partial<Settings>, picked = selected) => void client.send("current/settings/", settingsCommand({ ...current, ...patch }, picked))
+  const setTimer = (timer: number | null) => {
+    if (timer !== null) setMinutes(timer)
+    change({ timer })
+  }
 
   const start = async () => {
-    const same = imposters === settings.imposters && selected.join() === settings.categories.join()
-    if (!same && !(await client.send("current/settings/", current))) return
+    const same = imposters === settings.imposters && selected.join() === chosen.join()
+    if (!same && !(await client.send("current/settings/", settingsCommand(current, selected)))) return
     await client.send("current/start/", { after: null })
   }
 
-  const names = (categories ?? []).filter((c) => settings.categories.includes(c.id)).map((c) => c.name)
+  const names = (categories ?? []).filter((c) => chosen.includes(c.id)).map((c) => c.name)
 
   return (
     <section className="s">
@@ -107,17 +115,30 @@ export function Lobby({ room, client, busy, categories, categoriesFailed, onLoad
                 <ImposterSettings
                   players={players}
                   imposters={imposters}
-                  hint={settings.hints_on}
+                  hint={settings.hints}
                   disabled={busy}
                   onImposters={(count) => change({ imposters: count })}
-                  onHint={() => change({ hints_on: !settings.hints_on })}
+                  onHint={() => change({ hints: !settings.hints })}
+                />
+                <TimeLimitSettings
+                  timed={settings.timer !== null}
+                  minutes={settings.timer ?? minutes}
+                  disabled={busy}
+                  onTimed={() => setTimer(settings.timer === null ? minutes : null)}
+                  onMinutes={setTimer}
+                />
+                <PointsSettings
+                  rows={imposterPointRows(settings.points, (reason, points) => change({ points: { ...settings.points, [reason]: points } }))}
+                  custom={customPoints}
+                  disabled={busy}
+                  onReset={() => change({ points: reset("imposter").points })}
                 />
                 <CategoryPicker
                   categories={categories}
                   failed={categoriesFailed}
                   onRetry={onLoadCategories}
                   selected={selected}
-                  onToggle={(id) => change({ categories: toggled(selected, id) })}
+                  onToggle={(id) => change({}, toggled(selected, id))}
                 />
               </>
             ) : (
@@ -127,7 +148,11 @@ export function Lobby({ room, client, busy, categories, categoriesFailed, onLoad
                   <dt>Uljezi</dt>
                   <dd>{settings.imposters}</dd>
                   <dt>Hint za uljeze</dt>
-                  <dd>{settings.hints_on ? "Da" : "Ne"}</dd>
+                  <dd>{settings.hints ? "Da" : "Ne"}</dd>
+                  <dt>Vrijeme za raspravu</dt>
+                  <dd>{settings.timer === null ? "Bez ograničenja" : `${settings.timer} min`}</dd>
+                  <dt>Bodovanje</dt>
+                  <dd>{customPoints ? "Prilagođeno" : "Zadano"}</dd>
                   <dt>Kategorije</dt>
                   <dd>{names.length ? names.join(", ") : "Još nisu odabrane"}</dd>
                 </dl>

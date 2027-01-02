@@ -1,5 +1,9 @@
 // Pure helpers of the admin: query strings, pages, chart scales. Tested in admin.test.ts.
 
+import type { GameId, SettingsOf } from "./manage-api"
+import { DEFAULTS } from "./game-settings"
+import { plural } from "./plural"
+
 export type QueryValue = string | number | boolean | null | undefined
 export type Query = Record<string, QueryValue>
 
@@ -140,4 +144,132 @@ export function trioCardProblem(words: ({ id: number } | null)[]): string | null
   if (words.length !== 3 || words.some((w) => w === null)) return "Odaberi tri riječi."
   if (new Set(words.map((w) => w!.id)).size !== 3) return "Riječi moraju biti različite."
   return null
+}
+
+// ---------- Settings of a game ----------
+
+/**
+ * The defaults of docs/game-settings.json (a copy: the frontend's image is built from frontend/ alone, so the
+ * file cannot be imported). admin.test.ts checks the copy against the file.
+ */
+/** The defaults, from the same file the games and the server use. */
+export const SETTING_DEFAULTS = DEFAULTS as SettingsOf // the three word values always come as three
+
+export type SettingRow = { label: string; value: string; default: string; changed: boolean }
+export type SettingGroup = { title: string; rows: SettingRow[] }
+
+type Show = (value: never) => string
+type Field<T> = [label: string, get: (settings: T) => unknown, show: Show]
+
+const yesNo = (on: boolean) => (on ? "da" : "ne")
+const signed = (n: number) => (n > 0 ? `+${n}` : String(n))
+const minutes = (m: number | null) => (m === null ? "bez ograničenja" : `${m} min`)
+const seconds = (s: number) => `${s} s`
+
+/**
+ * A snapshot over the defaults. A stored one is complete, but an old or odd one still shows: what is missing
+ * (undefined) reads as its default, while `null` stays (the timer's "no limit").
+ */
+function withDefaults<T>(defaults: T, value: unknown): T {
+  if (value === undefined) return defaults
+  const plain = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)
+  if (!plain(defaults)) return value as T
+  if (!plain(value)) return defaults
+  const out: Record<string, unknown> = { ...defaults }
+  for (const [key, v] of Object.entries(value)) out[key] = withDefaults(out[key], v)
+  return out as T
+}
+
+const SPEC: { [G in GameId]: [title: string, fields: Field<SettingsOf[G]>[]][] } = {
+  imposter: [
+    [
+      "Igra",
+      [
+        ["Broj uljeza", (s) => s.imposters, String],
+        ["Tragovi uljezu", (s) => s.hints, yesNo],
+        ["Vrijeme rasprave", (s) => s.timer, minutes],
+      ],
+    ],
+    [
+      "Bodovi",
+      [
+        ["Civil: glas za uljeza", (s) => s.points.hit, signed],
+        ["Civil: uljez već u prvom glasanju", (s) => s.points.first, signed],
+        ["Civili: svi uljezi uhvaćeni", (s) => s.points.allCaught, signed],
+        ["Uljez: izbačen civil, a on ostaje", (s) => s.points.civilOut, signed],
+        ["Uljez: neotkriven do kraja", (s) => s.points.hidden, signed],
+        ["Uljez: uhvaćen, ali pogodi riječ", (s) => s.points.word, signed],
+      ],
+    ],
+  ],
+  guess: [
+    [
+      "Igra",
+      [
+        ["Trajanje poteza", (s) => s.seconds, seconds],
+        ["Zabranjene riječi", (s) => s.forbidden, yesNo],
+      ],
+    ],
+    [
+      "Bodovi",
+      [
+        ["Pogođena riječ", (s) => s.points.hit, signed],
+        ["Izgovorena zabranjena riječ", (s) => s.points.forbidden, signed],
+        ["Preskočena riječ", (s) => s.points.skip, signed],
+      ],
+    ],
+  ],
+  trio: [
+    [
+      "Igra",
+      [
+        ["Trajanje poteza", (s) => s.seconds, seconds],
+        ["Klađenje", (s) => s.betting, yesNo],
+      ],
+    ],
+    [
+      "Novčići",
+      [
+        ["Na početku", (s) => s.coins.start, String],
+        ["1. riječ", (s) => s.coins.words[0], String],
+        ["2. riječ", (s) => s.coins.words[1], String],
+        ["3. riječ", (s) => s.coins.words[2], String],
+        ["Bonus za sve tri", (s) => s.coins.bonus, String],
+        ["Najveći ulog", (s) => s.coins.maxStake, String],
+      ],
+    ],
+  ],
+}
+
+/** The settings of a game as labelled rows in groups, each marked when it differs from the default. */
+export function settingGroups<G extends GameId>(game: G, settings: unknown): SettingGroup[] {
+  const defaults = SETTING_DEFAULTS[game]
+  const actual = withDefaults(defaults, settings ?? undefined)
+  return (SPEC[game] as [string, Field<SettingsOf[G]>[]][]).map(([title, fields]) => ({
+    title,
+    rows: fields.map(([label, get, show]) => {
+      const text = show as (v: unknown) => string
+      const value = text(get(actual))
+      const fallback = text(get(defaults))
+      return { label, value, default: fallback, changed: value !== fallback }
+    }),
+  }))
+}
+
+/** The settings of a game in one short line, for a list. */
+export function settingsSummary(game: GameId, settings: unknown): string {
+  const parts: string[] = []
+  if (game === "imposter") {
+    const s = withDefaults(SETTING_DEFAULTS.imposter, settings ?? undefined)
+    parts.push(`${s.imposters} ${plural(s.imposters, "uljez", "uljeza", "uljeza")}`, s.hints ? "s tragovima" : "bez tragova", s.timer === null ? "bez vremena" : `${s.timer} min`)
+  } else if (game === "guess") {
+    const s = withDefaults(SETTING_DEFAULTS.guess, settings ?? undefined)
+    parts.push(`${s.seconds} s`, s.forbidden ? "zabranjene riječi" : "bez zabranjenih")
+  } else {
+    const s = withDefaults(SETTING_DEFAULTS.trio, settings ?? undefined)
+    parts.push(`${s.seconds} s`, s.betting ? "klađenje" : "bez klađenja")
+  }
+  const [, scoring] = settingGroups(game, settings)
+  if (scoring.rows.some((r) => r.changed)) parts.push(game === "trio" ? "drugi novčići" : "drugi bodovi")
+  return parts.join(" · ")
 }

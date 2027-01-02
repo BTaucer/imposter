@@ -1,14 +1,18 @@
+from typing import Any
 from uuid import UUID
 
 from rest_framework import serializers, status
 from rest_framework.exceptions import Throttled
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from apps.games.models import Game
 from apps.games.scoring import MAX_PLAYERS
-from apps.games.services import game_finish, game_round_save
+from apps.games.services import game_finish, game_round_save, game_start
+from apps.games.settings_schema import settings_schema
 
 MAX_ID = 2**63 - 1
 
@@ -30,7 +34,15 @@ class BallotInputSerializer(serializers.Serializer):
 class GameInputSerializer(serializers.Serializer):
     key = serializers.UUIDField()
     players = serializers.ListField(child=serializers.CharField(max_length=40), max_length=MAX_PLAYERS)
-    hints_on = serializers.BooleanField()
+    # Checked by the service, which names the wrong setting in `extra.field`.
+    settings = serializers.DictField(required=False)
+    # Rounds queued by an earlier version send only this.
+    hints_on = serializers.BooleanField(required=False)
+
+    def validate(self, data: dict[str, Any]) -> dict[str, Any]:
+        if "settings" not in data and "hints_on" not in data:
+            raise serializers.ValidationError({"settings": "This field is required."})
+        return data
 
 
 class RoundInputSerializer(serializers.Serializer):
@@ -40,6 +52,46 @@ class RoundInputSerializer(serializers.Serializer):
     imposters = serializers.ListField(child=_seat(), max_length=MAX_PLAYERS)
     ballots = BallotInputSerializer(many=True, max_length=MAX_PLAYERS)
     guessed = serializers.BooleanField(allow_null=True)
+
+
+class GameSettingsApi(APIView):
+    """The defaults and allowed values of every game's settings."""
+
+    permission_classes = (AllowAny,)
+
+    def get(self, request: Request) -> Response:
+        return Response(settings_schema())
+
+
+class GameStartApi(APIView):
+    """A game of Pogađaj or Sveta Trojka has started: only the game and its settings are stored."""
+
+    throttle_classes = (ScopedRateThrottle,)
+    throttle_scope = "game_start"
+
+    class InputSerializer(serializers.Serializer):
+        key = serializers.UUIDField()
+        game = serializers.ChoiceField(choices=(Game.Kind.GUESS, Game.Kind.TRIO))
+        settings = serializers.DictField(required=False, default=dict)
+
+    class OutputSerializer(serializers.Serializer):
+        key = serializers.UUIDField()
+        game = serializers.CharField()
+        settings = serializers.DictField()
+
+    def throttled(self, request: Request, wait: float | None) -> None:
+        error = Throttled(detail="Previše igara u kratkom vremenu. Pokušaj ponovno kasnije.")
+        error.wait = wait  # for the Retry-After header
+        raise error
+
+    def post(self, request: Request) -> Response:
+        serializer = self.InputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        game, created = game_start(user=request.user, key=data["key"], game=data["game"], settings=data["settings"])
+        return Response(
+            self.OutputSerializer(game).data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK
+        )
 
 
 class GameRoundSaveApi(APIView):
@@ -59,11 +111,14 @@ class GameRoundSaveApi(APIView):
         serializer = self.InputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         game, round_ = serializer.validated_data["game"], serializer.validated_data["round"]
+        settings = game.get("settings")
+        if settings is None:  # as the old columns were filled
+            settings = {"hints": game["hints_on"], "imposters": min(max(len(round_["imposters"]), 1), 5)}
         score = game_round_save(
             user=request.user,
             game_key=game["key"],
             player_names=game["players"],
-            hints_on=game["hints_on"],
+            settings=settings,
             round_key=round_["key"],
             number=round_["number"],
             word_id=round_["word"],

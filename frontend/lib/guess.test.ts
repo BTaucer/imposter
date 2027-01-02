@@ -251,3 +251,41 @@ it("prefers the game under its new name to one left under an old one", () => {
   expect(loadGuess().teams).toEqual(teams)
   expect(stored.has("alias-v1")).toBe(false)
 })
+
+it("scores with the game's points, set in the setup only and kept within range", () => {
+  let g = run({ ...initialGuess, forbidden: true }, { type: "setPoints", points: { hit: 3, forbidden: -9 } }, { type: "setPoints", points: { skip: -1 } })
+  expect(g.points).toEqual({ hit: 3, forbidden: -5, skip: -1 })
+  g = run(g, { type: "addCards", cards: cards(1, 20), forbidden: true }, { type: "startGame", seed: 1 })
+  expect(run(g, { type: "setPoints", points: { hit: 1 } })).toBe(g)
+  g = run(g, { type: "startTurn", now: 0 })
+  for (const outcome of ["hit", "hit", "forbidden", "skip"] as const) g = run(g, { type: "play", card: g.deck[0].id, outcome })
+  expect(turnPoints(g.turn!, g.points)).toBe(3 + 3 - 5 - 1)
+  g = run(g, { type: "endTurn", now: 60_000 }, { type: "confirm" })
+  // The word on the screen when the time ran out counts as skipped.
+  expect(g.teams[starting()].points).toBe(0 - 1)
+  expect(run(g, { type: "finish" }, { type: "reset" }, { type: "resetPoints" }).points).toEqual(initialGuess.points)
+})
+
+it("keeps the seconds of a turn within their range and step", () => {
+  expect(run(initialGuess, { type: "setSeconds", seconds: 500 }).seconds).toBe(180)
+  expect(run(initialGuess, { type: "setSeconds", seconds: 10 }).seconds).toBe(30)
+})
+
+it("holds the key of the game from its start until it ends", () => {
+  const g = run({ ...initialGuess }, { type: "addCards", cards: cards(1, 20, false), forbidden: false }, { type: "startGame", seed: 1, key: "k1" })
+  expect(g.key).toBe("k1")
+  expect(turnOf(g, 1).key).toBe("k1")
+  expect(run(turnOf(g, 1), { type: "finish" })).toMatchObject({ screen: "final", key: null })
+  expect(run(g, { type: "finish" })).toMatchObject({ screen: "setup", key: null })
+})
+
+it("plays a game saved before the points were a setting with the defaults, and keeps changed ones", () => {
+  const { points: _, key: __, ...old } = turnOf(ready(), 2)
+  stored.set("guess-v1", JSON.stringify({ savedAt: Date.now(), game: old }))
+  expect(loadGuess()).toMatchObject({ screen: "ready", turns: 1, points: initialGuess.points, key: null })
+  saveGuess(run(initialGuess, { type: "setPoints", points: { hit: 2 } }, { type: "setSeconds", seconds: 120 }))
+  vi.setSystemTime(Date.now() + 4 * 60 * 60 * 1000)
+  expect(loadGuess()).toMatchObject({ points: { hit: 2 }, seconds: 120 })
+  stored.set("guess-v1", JSON.stringify({ savedAt: Date.now(), game: { ...initialGuess, seconds: 7, points: { hit: "x", skip: 4 } } }))
+  expect(loadGuess()).toMatchObject({ seconds: 30, points: { hit: 1, forbidden: -1, skip: 0 } })
+})

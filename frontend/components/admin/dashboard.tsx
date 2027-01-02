@@ -1,9 +1,10 @@
 "use client"
 
 import Link from "next/link"
-import { percent } from "@/lib/admin"
+import { percent, sum } from "@/lib/admin"
 import { type GameId, type Stats, manage } from "@/lib/manage-api"
 import { BarChart, type Series } from "./bar-chart"
+import { GAMES_HREF, gamesOf } from "./games"
 import { GAME_IDS, useAdmin, useFilters, useLoad } from "./hooks"
 import { Badge, Empty, PageHead, Stat, View } from "./ui"
 
@@ -65,7 +66,7 @@ function Overview({ stats: s, days }: { stats: Stats; days: number }) {
         <Stat label="Aktivni igrači" value={n(s.users.active)} note={`od ${n(s.users.total)} korisnika`} href="/admin/korisnici" />
         <Stat label="Novi korisnici" value={n(s.users.new)} note={`${n(s.users.signed_in)} prijavljeno sada`} />
         <Stat label="Riječi u igri" value={n(s.words.active)} note={`od ${n(s.words.words)} · ${s.words.categories} kategorija`} href="/admin/rijeci" />
-        <Stat label={`Runde (${gameName("imposter")})`} value={n(s.imposter.rounds)} note={`${n(s.imposter.online_rounds)} online · ${n(s.imposter.games)} igara`} href="/admin/uljez/igre" />
+        <Stat label={`Runde (${gameName("imposter")})`} value={n(s.imposter.rounds)} note={`${n(s.imposter.online_rounds)} online · ${n(s.imposter.games)} igara`} href={gamesOf("imposter")} />
         <Stat label="Pobjede civila" value={percent(s.imposter.civilian_wins, finished)} note={`${n(s.imposter.civilian_wins)} : ${n(s.imposter.imposter_wins)} protiv uljeza`} />
         <Stat label="Online sobe" value={n(s.rooms.open + s.rooms.playing)} note={`${s.rooms.playing} u igri · ${s.rooms.members} igrača`} href="/admin/uljez/sobe" />
         <Stat
@@ -96,6 +97,25 @@ function Overview({ stats: s, days }: { stats: Stats; days: number }) {
         <p className="a-mute a-small">
           {GAME_IDS.map((id) => `${gameName(id)} ${n(s.draws.by_game[id])} (${percent(s.draws.by_game[id], s.draws.period)})`).join(" · ")}
         </p>
+      </section>
+
+      <section className="a-card">
+        <div className="a-card-head">
+          <h2>Igre po igri</h2>
+          <Link href={GAMES_HREF}>Sve igre</Link>
+        </div>
+        <div className="a-tiles">
+          {GAME_IDS.map((id) => (
+            <Stat
+              key={id}
+              label={gameName(id)}
+              value={n(s.games[id])}
+              note={`${percent(s.games[id], sum(s.games))} igara u ${days} dana`}
+              href={gamesOf(id)}
+            />
+          ))}
+        </div>
+        <BarChart title="Započete igre po danu" height={180} days={s.per_day.map((d) => ({ date: d.date, values: d.games }))} series={series} />
       </section>
 
       <div className="a-two">

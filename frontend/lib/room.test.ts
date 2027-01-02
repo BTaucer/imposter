@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "./api"
-import { POLL_MS, RETRY_MS, type Room, cleanCode, createRoomClient, discussionMs, firstName, outcomeUnseen } from "./room"
+import { DEFAULTS } from "./game-settings"
+import { POLL_MS, RETRY_MS, type Room, cleanCode, createRoomClient, discussionLeftMs, discussionMs, firstName, outcomeUnseen, playedSettings, roomSettings, roundTimer, settingsCommand } from "./room"
 
 const state = (version: number, patch: Partial<Room> = {}): Room => ({
   version,
@@ -289,4 +290,42 @@ it("takes the first name, at most 14 long", () => {
   expect(firstName("  Ana Marija Kovač ")).toBe("Ana")
   expect(firstName("Maksimilijanovski")).toHaveLength(14)
   expect(firstName("")).toBe("")
+})
+
+describe("room settings", () => {
+  it("fills in the defaults, also for a room without settings", () => {
+    expect(roomSettings(state(1))).toEqual({ settings: DEFAULTS.imposter, categories: [] })
+    const room = state(1, { settings: { imposters: 2, timer: 3, points: { hit: 4 }, categories: [1, 2] } as Room["settings"] })
+    expect(roomSettings(room)).toEqual({ settings: { ...DEFAULTS.imposter, imposters: 2, timer: 3, points: { ...DEFAULTS.imposter.points, hit: 4 } }, categories: [1, 2] })
+  })
+
+  it("reads the categories beside the settings, and a server that still says hints_on", () => {
+    const room = state(1, { settings: { imposters: 1, hints_on: false } as Room["settings"], categories: [3] })
+    expect(roomSettings(room)).toMatchObject({ settings: { hints: false }, categories: [3] })
+  })
+
+  it("scores a round with the game's own settings when the server sends them", () => {
+    const changed = state(1, { settings: { points: { ...DEFAULTS.imposter.points, word: 0 } } })
+    expect(playedSettings(changed).points.word).toBe(0)
+    const game = { key: "g", rounds: 1, players: [], settings: { points: { ...DEFAULTS.imposter.points, word: 5 } } }
+    expect(playedSettings({ ...changed, game }).points.word).toBe(5)
+  })
+
+  it("sends the settings and the categories", () => {
+    expect(settingsCommand(DEFAULTS.imposter, [1])).toEqual({ settings: DEFAULTS.imposter, categories: [1] })
+  })
+
+  it("times the discussion with the round's own limit, or else the room's", () => {
+    const room = state(1, { settings: { timer: 4 } })
+    expect(roundTimer(room, {})).toBe(4)
+    expect(roundTimer(room, { timer: null })).toBeNull()
+    expect(roundTimer(room, { timer: 2 })).toBe(2)
+    expect(roomSettings({ settings: null, categories: null }).categories).toEqual([])
+  })
+
+  it("counts the discussion down with a time limit", () => {
+    expect(discussionLeftMs(null, 5000)).toBeNull()
+    expect(discussionLeftMs(2, 30_000)).toBe(90_000)
+    expect(discussionLeftMs(1, 90_000)).toBe(0)
+  })
 })

@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { TRIO_COINS, move, trioCardProblem, moveTo, niceMax, pageCount, pageItems, pageParam, pastedLines, patchQuery, percent, stack, ticks, toQuery } from "./admin"
+import { SETTING_DEFAULTS, settingGroups, settingsSummary, TRIO_COINS, move, trioCardProblem, moveTo, niceMax, pageCount, pageItems, pageParam, pastedLines, patchQuery, percent, stack, ticks, toQuery } from "./admin"
 
 describe("query strings", () => {
   it("leaves out empty values but keeps false and zero", () => {
@@ -92,4 +93,43 @@ it("accepts a Sveta Trojka card of three different words only", () => {
   expect(trioCardProblem([{ id: 1 }, { id: 2 }])).toBe("Odaberi tri riječi.")
   expect(trioCardProblem([{ id: 1 }, { id: 2 }, { id: 1 }])).toBe("Riječi moraju biti različite.")
   expect(trioCardProblem([{ id: 1 }, { id: 2 }, { id: 3 }])).toBeNull()
+})
+
+describe("settings of a game", () => {
+  type Spec = { default?: unknown; [key: string]: unknown }
+  const spec: Record<string, Spec> = JSON.parse(readFileSync(new URL("../../docs/game-settings.json", import.meta.url), "utf8"))
+  const defaultsOf = (node: Spec): unknown =>
+    "default" in node ? node.default : Object.fromEntries(Object.entries(node).map(([k, v]) => [k, defaultsOf(v as Spec)]))
+
+  it("copies the defaults of docs/game-settings.json", () => {
+    expect(SETTING_DEFAULTS).toEqual(defaultsOf(spec))
+  })
+
+  it("marks nothing for the defaults", () => {
+    for (const game of ["imposter", "guess", "trio"] as const) {
+      const rows = settingGroups(game, SETTING_DEFAULTS[game]).flatMap((g) => g.rows)
+      expect(rows.length).toBeGreaterThan(0)
+      expect(rows.filter((r) => r.changed)).toEqual([])
+    }
+  })
+
+  it("shows the timer in minutes, or no limit", () => {
+    const timer = (settings: unknown) => settingGroups("imposter", settings)[0].rows.find((r) => r.label === "Vrijeme rasprave")
+    expect(timer({ ...SETTING_DEFAULTS.imposter, timer: null })).toMatchObject({ value: "bez ograničenja", changed: false })
+    expect(timer({ ...SETTING_DEFAULTS.imposter, timer: 5 })).toMatchObject({ value: "5 min", default: "bez ograničenja", changed: true })
+  })
+
+  it("marks what differs, reading what is missing as the default", () => {
+    const rows = settingGroups("trio", { coins: { words: [1, 2, 5] } }).flatMap((g) => g.rows)
+    expect(rows.filter((r) => r.changed)).toEqual([{ label: "3. riječ", value: "5", default: "3", changed: true }])
+    expect(settingGroups("guess", null).flatMap((g) => g.rows).find((r) => r.label === "Izgovorena zabranjena riječ")).toMatchObject({ value: "-1" })
+  })
+
+  it("sums the settings up in one line", () => {
+    expect(settingsSummary("imposter", SETTING_DEFAULTS.imposter)).toBe("1 uljez · s tragovima · bez vremena")
+    expect(settingsSummary("imposter", { ...SETTING_DEFAULTS.imposter, imposters: 2, hints: false, timer: 3, points: { ...SETTING_DEFAULTS.imposter.points, word: 0 } }))
+      .toBe("2 uljeza · bez tragova · 3 min · drugi bodovi")
+    expect(settingsSummary("guess", { ...SETTING_DEFAULTS.guess, forbidden: true })).toBe("60 s · zabranjene riječi")
+    expect(settingsSummary("trio", { ...SETTING_DEFAULTS.trio, betting: false, coins: { ...SETTING_DEFAULTS.trio.coins, bonus: 5 } })).toBe("90 s · bez klađenja · drugi novčići")
+  })
 })

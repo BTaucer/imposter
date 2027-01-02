@@ -27,8 +27,8 @@ class Room(BaseModel):
     # The host has not polled for long enough that another member may take over.
     host_away = models.BooleanField(default=False)
 
-    imposter_count = models.PositiveSmallIntegerField(default=1)
-    hints_on = models.BooleanField(default=True)
+    # Complete settings of Uljez (apps/games/settings_schema.py) for the next round; a game takes a copy.
+    settings = models.JSONField()
     categories = models.ManyToManyField("categories.Category", blank=True, related_name="rooms")
 
     game = models.ForeignKey("games.Game", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
@@ -45,9 +45,6 @@ class Room(BaseModel):
                 fields=["code"], condition=Q(closed_at__isnull=True), name="room_code_unique_while_open"
             ),
             models.CheckConstraint(condition=Q(code__regex=r"^[0-9]{4}$"), name="room_code_four_digits"),
-            models.CheckConstraint(
-                condition=Q(imposter_count__gte=1, imposter_count__lte=5), name="room_imposter_count_valid"
-            ),
         ]
 
     def __str__(self) -> str:

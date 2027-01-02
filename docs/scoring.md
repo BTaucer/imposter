@@ -34,6 +34,10 @@ dok se gledaju uloge (samo domaćin). Riječ i uljezi se otkriju, nitko ne dobiv
 | Neotkriven do kraja runde | +2 |
 | Samo s 1 uljezom: uhvaćen, ali pogodi riječ | +2 |
 
+Ovo su zadane vrijednosti. U postavkama Uljeza (`points`, vidi [game-settings.md](game-settings.md)) svaki se
+razlog može drukčije bodovati (`hit`, `first`, `allCaught`, `civilOut`, `hidden`, `word`, redom kao u tablicama);
+pravila ostaju ista. Primjeri u `scoring-cases.json` vrijede za zadane vrijednosti.
+
 ## Zašto
 
 - **Osobni bod za dobar glas.** Prije su svi civili dobivali isto. Tko sam prozre uljeza sada je

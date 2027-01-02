@@ -114,18 +114,20 @@ class RoomMemberDecideApi(RoomCommandApi):
 
 
 class RoomSettingsApi(RoomCommandApi):
+    """POST, or PATCH: either changes only what is sent."""
+
     class InputSerializer(serializers.Serializer):
-        imposters = serializers.IntegerField(min_value=1, max_value=5)
-        hints_on = serializers.BooleanField()
-        categories = serializers.ListField(child=_id(), max_length=100)
+        # Uljez's settings, partial ones allowed; checked by the service, which names the wrong one.
+        settings = serializers.DictField(required=False)
+        categories = serializers.ListField(child=_id(), max_length=100, required=False)
 
     def perform(self, request: Request, data: dict[str, Any]) -> RoomMember:
         return room_settings_set(
-            user=request.user,
-            imposters=data["imposters"],
-            hints_on=data["hints_on"],
-            category_ids=data["categories"],
+            user=request.user, settings=data.get("settings"), category_ids=data.get("categories")
         )
+
+    def patch(self, request: Request) -> Response:
+        return self.post(request)
 
 
 class RoomStartApi(RoomCommandApi):

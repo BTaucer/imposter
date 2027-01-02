@@ -180,8 +180,8 @@ def user_list_for_manage(*, filters: dict[str, Any]) -> QuerySet[User]:
 
 
 def user_get_for_manage(*, user_id: int) -> User | None:
-    """One user with `draw_count`, `game_count` (games they own) and `draws_by_game`."""
-    games = game_list_all().filter(owner=OuterRef("pk")).order_by().values("owner").annotate(n=Count("pk"))
+    """One user with `draw_count`, `game_count` (games they started) and `draws_by_game`."""
+    games = game_list_all().filter(host=OuterRef("pk")).order_by().values("host").annotate(n=Count("pk"))
     user = (
         user_list_all()
         .annotate(
@@ -246,12 +246,14 @@ def room_list_for_manage(*, filters: dict[str, Any]) -> RoomQuerySet:
 
 def game_list_for_manage(*, filters: dict[str, Any]) -> QuerySet[Game]:
     games = game_list_all_with_counts()
+    if filters.get("game"):
+        games = games.filter(game=filters["game"])
     if filters.get("mode"):
         games = games.filter(mode=filters["mode"])
     if filters.get("q"):
         q = filters["q"]
         named = game_player_list_all().filter(game=OuterRef("pk"), name__icontains=q)
-        games = games.filter(Q(owner__email__icontains=q) | Exists(named))
+        games = games.filter(Q(host__email__icontains=q) | Exists(named))
     return games.order_by("-created_at", "-pk")
 
 
@@ -286,6 +288,7 @@ def stats_get(*, days: int) -> dict[str, Any]:
     words = word_list_all().aggregate(words=Count("pk"), active=Count("pk", filter=Q(active=True)))
     active_words = word_list_all().active()
 
+    games = game_list_all().filter(created_at__gte=start)
     rounds = round_list_all().filter(created_at__gte=start)
     round_totals = rounds.aggregate(
         rounds=Count("pk"),
@@ -300,6 +303,10 @@ def stats_get(*, days: int) -> dict[str, Any]:
     feedback = word_feedback_list_all().filter(created_at__gte=start)
 
     draws_per_day = _per_day(own_in_period, "game")
+    games_per_day = _per_day(games, "game")
+    by_kind: Counter[str] = Counter()
+    for (_, game), n in games_per_day.items():
+        by_kind[game] += n
     rounds_per_day = _per_day(rounds)
     new_per_day = _per_day(users.filter(created_at__gte=start))
     active_per_day = _per_day(draws, count=Count("user", distinct=True))
@@ -310,6 +317,7 @@ def stats_get(*, days: int) -> dict[str, Any]:
             {
                 "date": day.isoformat(),
                 "draws": {game: draws_per_day.get((day, game), 0) for game in GAMES},
+                "games": {game: games_per_day.get((day, game), 0) for game in GAMES},
                 "rounds": rounds_per_day.get(day, 0),
                 "new_users": new_per_day.get(day, 0),
                 "active_users": active_per_day.get(day, 0),
@@ -358,7 +366,8 @@ def stats_get(*, days: int) -> dict[str, Any]:
             "period": sum(by_game.values()),
             "by_game": {game: by_game.get(game, 0) for game in GAMES},
         },
-        "imposter": {"games": game_list_all().filter(created_at__gte=start).count(), **round_totals},
+        "games": {game: by_kind[game] for game in GAMES},
+        "imposter": {"games": by_kind[Game.Kind.IMPOSTER], **round_totals},
         "rooms": {**rooms, "members": present.count()},
         "feedback": feedback.aggregate(
             up=Count("pk", filter=Q(rating=WordFeedback.Rating.UP)),

@@ -1,14 +1,14 @@
 /**
- * Finished rounds on their way to the server. Nothing here is waited for: an item stays in
+ * Finished rounds, and games of Pogađaj and Sveta Trojka as they start, on their way to the server. Nothing here is waited for: an item stays in
  * storage until the server has taken or refused it, and is sent under its owner's account only.
  */
-import { ApiError, type RoundRecord, api } from "./api"
+import { ApiError, type GameRecord, type RoundRecord, api } from "./api"
 
 const KEY = "imposter-outbox"
 /** The oldest items go first when there are more. */
 export const MAX_ITEMS = 100
 
-type Payload = { type: "round"; record: RoundRecord } | { type: "finish"; game: string }
+type Payload = { type: "round"; record: RoundRecord } | { type: "game"; record: GameRecord } | { type: "finish"; game: string }
 type Item = Payload & { id: number; email: string }
 /** `owner` is the email last known to be signed in; it stays known without a connection. */
 type Box = { owner: string | null; items: Item[] }
@@ -37,7 +37,7 @@ export function setOwner(email: string | null): void {
   if (email) void flush()
 }
 
-const gameOf = (item: Payload) => (item.type === "round" ? item.record.game.key : item.game)
+const gameOf = (item: Payload) => (item.type === "round" ? item.record.game.key : item.type === "game" ? item.record.key : item.game)
 const sameThing = (a: Payload, b: Payload) =>
   a.type === b.type && gameOf(a) === gameOf(b) && (a.type !== "round" || b.type !== "round" || a.record.round.key === b.record.round.key)
 
@@ -51,6 +51,7 @@ function queue(payload: Payload): void {
 }
 
 export const queueRound = (record: RoundRecord) => queue({ type: "round", record })
+export const queueGame = (record: GameRecord) => queue({ type: "game", record })
 export const queueFinish = (game: string) => queue({ type: "finish", game })
 
 /** Sends the signed-in user's items in order, until one has to wait. */
@@ -64,6 +65,7 @@ async function drain(): Promise<void> {
     if (!item) return
     try {
       if (item.type === "round") await api.recordRound(item.record)
+      else if (item.type === "game") await api.recordGame(item.record)
       else await api.finishGame(item.game)
     } catch (e) {
       // Only a refusal for good drops an item.

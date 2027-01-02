@@ -3,7 +3,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.categories.models import Word
@@ -19,11 +19,13 @@ from apps.games.selectors import (
     round_list_all,
     round_player_list_all,
 )
+from apps.games.settings_schema import IMPOSTER, settings_complete
 from apps.users.models import User
 from apps.users.selectors import user_lock
 
-# Also the answer for somebody else's key, so it must reveal nothing.
+# Also the answers for somebody else's key, so they must reveal nothing.
 ROUND_REFUSED = "Ovu rundu nije moguće spremiti."
+GAME_REFUSED = "Ovu igru nije moguće spremiti."
 
 
 @transaction.atomic
@@ -32,7 +34,7 @@ def game_round_save(
     user: User,
     game_key: UUID,
     player_names: list[str],
-    hints_on: bool,
+    settings: dict[str, Any],
     round_key: UUID,
     number: int,
     word_id: int,
@@ -42,26 +44,37 @@ def game_round_save(
 ) -> RoundScore:
     """Score a round played on one phone and store it, with its game on the first one.
 
-    A round already stored under `round_key` is answered with its result and
-    nothing is written, whatever else is sent with it.
+    `settings` are Uljez's, partial ones allowed; the round is scored with the points of the
+    game as stored, whatever later rounds send. A round already stored under `round_key` is
+    answered with its result and nothing is written, whatever else is sent with it.
     """
     user = user_lock(user=user)  # the same round sent twice at once is stored once
 
     stored = round_list_all().select_related("game").filter(key=round_key).first()
     if stored is not None:
-        if stored.game.owner_id != user.pk or stored.game.key != game_key:
+        if stored.game.host_id != user.pk or stored.game.key != game_key:
             raise ApplicationError(ROUND_REFUSED)
         points = round_player_list_all().filter(round=stored).order_by("player__seat")
         return RoundScore(winner=stored.winner, points=list(points.values_list("points", flat=True)))
 
-    score = score_round(players=len(player_names), imposters=imposters, ballots=ballots, guessed=guessed)
+    settings = settings_complete(IMPOSTER, settings)
+    # Checked before anything is stored; scored again below if the stored game's points differ.
+    score = score_round(
+        players=len(player_names), imposters=imposters, ballots=ballots, guessed=guessed, points=settings["points"]
+    )
     word = word_drawn_get(user=user, word_id=word_id)
     if word is None:
         raise ApplicationError(ROUND_REFUSED)
 
-    game, players = _game_for_round(
-        user=user, key=game_key, player_names=player_names, hints_on=hints_on, imposter_count=len(imposters)
-    )
+    game, players = _game_for_round(user=user, key=game_key, player_names=player_names, settings=settings)
+    if game.settings["points"] != settings["points"]:
+        score = score_round(
+            players=len(player_names),
+            imposters=imposters,
+            ballots=ballots,
+            guessed=guessed,
+            points=game.settings["points"],
+        )
     if round_list_all().filter(game=game, number=number).exists():
         raise ApplicationError(ROUND_REFUSED)
     round_ = round_store(
@@ -130,11 +143,40 @@ def round_store(
 
 
 @transaction.atomic
-def game_online_create(*, owner: User, hints_on: bool, imposter_count: int) -> Game:
-    """A game of an online room, without players yet."""
+def game_online_create(*, host: User, settings: dict[str, Any]) -> Game:
+    """A game of an online room, without players yet, with a copy of the room's settings."""
     return Game.objects.create(
-        key=uuid4(), owner=owner, mode=Game.Mode.ONLINE, hints_on=hints_on, imposter_count=imposter_count
+        key=uuid4(),
+        game=Game.Kind.IMPOSTER,
+        host=host,
+        mode=Game.Mode.ONLINE,
+        settings=settings_complete(IMPOSTER, settings),
     )
+
+
+@transaction.atomic
+def game_start(*, user: User, key: UUID, game: str, settings: Any) -> tuple[Game, bool]:
+    """Record the start of a game of Pogađaj or Sveta Trojka; True if it is new.
+
+    The same key again answers the stored game, whatever else is sent with it.
+    """
+    if game not in (Game.Kind.GUESS, Game.Kind.TRIO):
+        raise ApplicationError("Tako se spremaju samo Pogađaj i Sveta Trojka.", extra={"field": "game"})
+    settings = settings_complete(game, settings)
+    user = user_lock(user=user)  # the same game sent twice at once is stored once
+    stored = game_list_all().filter(key=key).first()
+    if stored is not None:
+        if stored.host_id != user.pk or stored.game != game:
+            raise ApplicationError(GAME_REFUSED)
+        return stored, False
+    try:
+        with transaction.atomic():  # another account may take the key a moment before
+            created = Game.objects.create(
+                key=key, game=game, host=user, mode=Game.Mode.SINGLE_PHONE, settings=settings
+            )
+    except IntegrityError:
+        raise ApplicationError(GAME_REFUSED) from None
+    return created, True
 
 
 @transaction.atomic
@@ -175,24 +217,19 @@ def game_close(*, game: Game) -> None:
 
 
 def _game_for_round(
-    *, user: User, key: UUID, player_names: list[str], hints_on: bool, imposter_count: int
+    *, user: User, key: UUID, player_names: list[str], settings: dict[str, Any]
 ) -> tuple[Game, list[GamePlayer]]:
-    """The user's one-phone game under `key` and its players by seat, created if new."""
+    """The user's one-phone game of Uljez under `key` and its players by seat, created if new."""
     game, created = Game.objects.get_or_create(
         key=key,
-        defaults={
-            "owner": user,
-            "mode": Game.Mode.SINGLE_PHONE,
-            "hints_on": hints_on,
-            "imposter_count": imposter_count,
-        },
+        defaults={"game": Game.Kind.IMPOSTER, "host": user, "mode": Game.Mode.SINGLE_PHONE, "settings": settings},
     )
     if created:
         players = GamePlayer.objects.bulk_create(
             GamePlayer(game=game, seat=seat, name=name) for seat, name in enumerate(player_names)
         )
         return game, players
-    if game.owner_id != user.pk or game.mode != Game.Mode.SINGLE_PHONE:
+    if game.host_id != user.pk or game.game != Game.Kind.IMPOSTER or game.mode != Game.Mode.SINGLE_PHONE:
         raise ApplicationError(ROUND_REFUSED)
     players = list(game_player_list_all().filter(game=game).order_by("seat"))
     if [player.name for player in players] != player_names:
@@ -202,7 +239,7 @@ def _game_for_round(
 
 @transaction.atomic
 def game_finish(*, user: User, key: UUID) -> Game:
-    """Mark the user's one-phone game as over. Finishing it again changes nothing."""
+    """Mark the user's one-phone game, of any kind, as over. Finishing it again changes nothing."""
     game = game_get(user=user, key=key, for_update=True)
     if game.mode != Game.Mode.SINGLE_PHONE:
         raise ApplicationError("Online igru završava domaćin u sobi.")

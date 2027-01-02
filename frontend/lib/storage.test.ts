@@ -74,3 +74,13 @@ it("continues a vote saved with a second suspect", () => {
   const next = reducer(loadGame()!, { type: "castVote", voter: 1, target: 2 })
   expect(next.round?.votes).toEqual([earlier, { voter: 1, target: 2 }])
 })
+
+it("plays a game saved before the points were a setting with the defaults, and keeps changed ones", () => {
+  const { points: _, ...before } = initialGame
+  stored.set("imposter-v3", JSON.stringify({ savedAt: Date.now(), game: before }))
+  expect(loadGame()?.points).toEqual(initialGame.points)
+  saveGame(reducer(initialGame, { type: "setPoints", reason: "word", points: 4 }))
+  expect(loadGame()?.points.word).toBe(4)
+  stored.set("imposter-v3", JSON.stringify({ savedAt: 0, game: { ...before, points: { hit: 99, word: "x" } } }))
+  expect(loadGame()?.points).toEqual({ ...initialGame.points, hit: 5 })
+})

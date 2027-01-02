@@ -2,6 +2,7 @@
 
 import secrets
 import uuid
+from typing import Any
 
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -12,6 +13,7 @@ from apps.core.exceptions import ApplicationError
 from apps.games.scoring import MIN_PLAYERS, max_imposters, score_round, winner_of
 from apps.games.selectors import game_player_list_all, round_list_all
 from apps.games.services import game_close, game_online_create, game_players_join, round_store
+from apps.games.settings_schema import IMPOSTER, settings_complete
 from apps.rooms import live as rounds
 from apps.rooms.models import Room, RoomMember
 from apps.rooms.selectors import room_member_list_all
@@ -49,16 +51,38 @@ def _own_seat(live: rounds.Live, user: User) -> int:
 
 
 def room_settings_set(
-    *, user: User, imposters: int, hints_on: bool, category_ids: list[int]
+    *, user: User, settings: dict[str, Any] | None = None, category_ids: list[int] | None = None
 ) -> RoomMember:
-    """Choose how the next round is played. Ignored while a round is running."""
+    """Choose how the next round is played. Ignored while a round is running.
+
+    `settings` are Uljez's, partial ones allowed: what is left out stays as it was. None leaves the
+    settings, or the categories, as they are. A game's rounds are all played with its own copy of the
+    settings, so settings that differ from it end the game going on, as "finish" does; the next
+    round starts a new one.
+    """
     with room_command(user=user, host=True) as (room, member):
+        if settings is not None:
+            settings = settings_complete(IMPOSTER, _merged(room.settings, settings))
         if _between_rounds(room):
-            room.imposter_count = imposters
-            room.hints_on = hints_on
-            room.categories.set(category_list(user=user).filter(pk__in=category_ids))
+            if settings is not None:
+                room.settings = settings
+                if room.game_id is not None and room.game.settings != settings:
+                    _game_end(room=room)
+            if category_ids is not None:
+                room.categories.set(category_list(user=user).filter(pk__in=category_ids))
             room_commit(room=room)
     return member
+
+
+def _merged(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
+    """`new` over `old`, group by group. A value that is not a group replaces the old one."""
+    merged = dict(old)
+    for key, value in new.items():
+        if isinstance(value, dict) and isinstance(old.get(key), dict):
+            merged[key] = _merged(old[key], value)
+        else:
+            merged[key] = value
+    return merged
 
 
 def room_start(*, user: User, after: uuid.UUID | None) -> RoomMember:
@@ -81,7 +105,8 @@ def room_start(*, user: User, after: uuid.UUID | None) -> RoomMember:
         count = len(members)
         if count < MIN_PLAYERS:
             raise ApplicationError(f"Za igru treba barem {MIN_PLAYERS} igrača.")
-        imposter_count = min(room.imposter_count, max_imposters(count))
+        settings = room.settings
+        imposter_count = min(settings["imposters"], max_imposters(count))
         word = word_draw(
             user=user,
             category_ids=list(room.categories.values_list("pk", flat=True)),
@@ -89,7 +114,7 @@ def room_start(*, user: User, after: uuid.UUID | None) -> RoomMember:
         )
 
         if room.game_id is None:
-            room.game = game_online_create(owner=user, hints_on=room.hints_on, imposter_count=imposter_count)
+            room.game = game_online_create(host=user, settings=settings)
         players = game_players_join(game=room.game, people=[(m.user_id, m.name) for m in members])
         colors = {m.user_id: m.color for m in members}
         imposters = _pick_imposters(count, imposter_count)
@@ -105,7 +130,10 @@ def room_start(*, user: User, after: uuid.UUID | None) -> RoomMember:
                 {"player": p.pk, "user": p.user_id, "name": p.name, "color": colors[p.user_id]} for p in players
             ],
             "imposters": imposters,
-            "hints": {str(seat): hints[i % len(hints)] for i, seat in enumerate(imposters)} if room.hints_on else {},
+            "hints": (
+                {str(seat): hints[i % len(hints)] for i, seat in enumerate(imposters)} if settings["hints"] else {}
+            ),
+            "timer": settings["timer"],
             "ready": [],
             "votes": {},
             "ballots": [],
@@ -121,6 +149,9 @@ def room_start(*, user: User, after: uuid.UUID | None) -> RoomMember:
 
 
 def _discussion_start(live: rounds.Live) -> None:
+    """With a timer, each discussion has the whole time again, as on one phone."""
+    if live.get("timer") is not None:
+        live["discussion_ms"] = 0
     live["phase"] = rounds.DISCUSS
     live["discussion_since"] = timezone.now().isoformat().replace("+00:00", "Z")
 
@@ -224,7 +255,11 @@ def _finish_round(*, room: Room, guessed: bool | None) -> None:
     """Score the round, store it and show the board, in the command's transaction."""
     live = room.live
     score = score_round(
-        players=len(live["players"]), imposters=live["imposters"], ballots=live["ballots"], guessed=guessed
+        players=len(live["players"]),
+        imposters=live["imposters"],
+        ballots=live["ballots"],
+        guessed=guessed,
+        points=room.game.settings["points"],
     )
     found = {p.pk: p for p in game_player_list_all().filter(game=room.game)}
     stored = round_store(
@@ -260,9 +295,14 @@ def room_game_finish(*, user: User, game_key: uuid.UUID) -> RoomMember:
     """End the game and return to the waiting room. Ignored while a round is running."""
     with room_command(user=user, host=True) as (room, member):
         if room.game_id is not None and room.game.key == game_key and _between_rounds(room):
-            game_close(game=room.game)
-            if round_list_all().filter(game=room.game).exists():
-                room.last_game = room.game
-            room.game, room.live = None, None
+            _game_end(room=room)
             room_commit(room=room)
     return member
+
+
+def _game_end(*, room: Room) -> None:
+    """Close the room's game and go back to the waiting room. The caller commits."""
+    game_close(game=room.game)
+    if round_list_all().filter(game=room.game).exists():
+        room.last_game = room.game
+    room.game, room.live = None, None

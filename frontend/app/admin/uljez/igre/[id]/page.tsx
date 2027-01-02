@@ -1,7 +1,6 @@
-import { GameDetail } from "@/components/admin/imposter"
+import { redirect } from "next/navigation"
 
-export const metadata = { title: "Igra" }
-
-export default function Page() {
-  return <GameDetail />
+// Stored games moved to /admin/igre.
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  redirect(`/admin/igre/${encodeURIComponent((await params).id)}`)
 }

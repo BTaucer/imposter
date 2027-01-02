@@ -4,7 +4,8 @@ import { Pawn } from "@/components/pawn"
 import { CategoryPicker, Stepper } from "@/components/settings"
 import type { Category } from "@/lib/api"
 import { defaultName } from "@/lib/game"
-import { MAX_MEMBERS, MAX_TEAMS, MIN_MEMBERS, MIN_TEAMS, SECONDS, type Team, type TeamAction, type TeamGame, memberName, teamName } from "@/lib/teams"
+import type { Range } from "@/lib/game-settings"
+import { MAX_MEMBERS, MAX_TEAMS, MIN_MEMBERS, MIN_TEAMS, type Team, type TeamAction, type TeamGame, memberName, teamName } from "@/lib/teams"
 
 /** A button before each member, that marks one of them; Sveta Trojka marks its captain so. */
 export type Marker = { isMarked: (team: number, member: number) => boolean; button: (team: number, member: number) => ReactNode }
@@ -76,13 +77,17 @@ type Props = {
   onBack: () => void
   onPlay: () => void
   marker?: Marker
+  /** The allowed lengths of a turn, in seconds. */
+  seconds: Range
   /** Rows of the game's own settings, after the length of a turn. */
   settings?: ReactNode
+  /** What the game pays, in a section of its own after the settings. */
+  scoring?: ReactNode
   rules: ReactNode
 }
 
 /** The setup of a team game: teams, settings and categories. */
-export function TeamSetup({ title, game, dispatch, categories, categoriesFailed, onRetryCategories, selected, error, busy, onBack, onPlay, marker, settings, rules }: Props) {
+export function TeamSetup({ title, game, dispatch, categories, categoriesFailed, onRetryCategories, selected, error, busy, onBack, onPlay, marker, seconds, settings, scoring, rules }: Props) {
   return (
     <section className="s">
       <header className="w wide top">
@@ -97,10 +102,11 @@ export function TeamSetup({ title, game, dispatch, categories, categoriesFailed,
             <div className="blk">
               <div className="row">
                 <div><h2>Trajanje poteza</h2><p>U sekundama.</p></div>
-                <Stepper label="Trajanje poteza" value={game.seconds} {...SECONDS} onChange={(seconds) => dispatch({ type: "setSeconds", seconds })} />
+                <Stepper label="Trajanje poteza" value={game.seconds} {...seconds} onChange={(s) => dispatch({ type: "setSeconds", seconds: s })} />
               </div>
               {settings}
             </div>
+            {scoring}
             {rules}
           </div>
           <CategoryPicker

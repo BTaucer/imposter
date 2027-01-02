@@ -1,8 +1,10 @@
 /**
  * The rules of a round: who is out, who has won and who gets which point. See docs/scoring.md.
  * Players are seats 0 to n-1; nothing here knows about screens or how the votes were collected.
- * The server has the same rules in Python; both pass docs/scoring-cases.json.
+ * The server has the same rules in Python; both pass docs/scoring-cases.json. What each reason is worth is a setting
+ * of the game (docs/game-settings.md); with the defaults, scores are as in docs/scoring.md.
  */
+import { DEFAULTS, type ImposterPoints } from "./game-settings"
 
 export type Vote = { voter: number; target: number }
 export type Ballot = { votes: Vote[]; out: number }
@@ -10,7 +12,7 @@ export type Winner = "civilians" | "imposters"
 /** `guessed` is null unless the only impostor of a one-impostor round was caught. */
 export type Played = { players: number; imposters: number[]; ballots: Ballot[]; guessed: boolean | null }
 /** Why a point was given. */
-export type ReasonKey = "hit" | "first" | "allCaught" | "civilOut" | "hidden" | "word"
+export type ReasonKey = keyof ImposterPoints
 export type Reason = { key: ReasonKey; points: number }
 
 /** Surviving a ballot in which a civilian is out is rewarded at most this often. */
@@ -54,21 +56,23 @@ export function leaders(players: number, votes: Vote[]): number[] {
   return most ? counts.flatMap((n, seat) => (n === most ? [seat] : [])) : []
 }
 
-/** The points of a finished round, by seat. */
-export function scoreRound({ players, imposters, ballots, guessed }: Played) {
+/** The points of a finished round, by seat, each reason worth what `table` says. A reason worth nothing is not given. */
+export function scoreRound({ players, imposters, ballots, guessed }: Played, table: ImposterPoints = DEFAULTS.imposter.points) {
   const winner = roundWinner(players, imposters, ballots)
   const hidden = hiddenImposters(imposters, ballots)
   const isImposter = (seat: number) => imposters.includes(seat)
 
   const reasons = Array.from({ length: players }, (_, seat) => {
     const given: Reason[] = []
-    const give = (key: ReasonKey, points: number) => given.push({ key, points })
+    const give = (key: ReasonKey) => {
+      if (table[key]) given.push({ key, points: table[key] })
+    }
     const votesIn = (ballot?: Ballot) => ballot?.votes.filter((v) => v.voter === seat) ?? []
 
     if (!isImposter(seat)) {
-      if (ballots.some((b) => votesIn(b).some((v) => isImposter(v.target)))) give("hit", 1)
-      if (votesIn(ballots[0]).some((v) => isImposter(v.target))) give("first", 1)
-      if (winner === "civilians") give("allCaught", 1)
+      if (ballots.some((b) => votesIn(b).some((v) => isImposter(v.target)))) give("hit")
+      if (votesIn(ballots[0]).some((v) => isImposter(v.target))) give("first")
+      if (winner === "civilians") give("allCaught")
       return given
     }
 
@@ -78,11 +82,11 @@ export function scoreRound({ players, imposters, ballots, guessed }: Played) {
       out.push(ballot.out)
       if (!isImposter(ballot.out) && !out.includes(seat) && survived < MAX_SURVIVALS) {
         survived++
-        give("civilOut", 2)
+        give("civilOut")
       }
     }
-    if (hidden.includes(seat)) give("hidden", 2)
-    if (imposters.length === 1 && !hidden.includes(seat) && guessed) give("word", 2)
+    if (hidden.includes(seat)) give("hidden")
+    if (imposters.length === 1 && !hidden.includes(seat) && guessed) give("word")
     return given
   })
 

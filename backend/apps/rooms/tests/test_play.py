@@ -56,7 +56,9 @@ def test_one_impostor_is_caught_and_guesses(table: Table, imposters: list[int]) 
     mine = table.phones[1].state()["round"]["me"]
     assert (mine["role"], mine["secret"] in HINTS) == ("imposter", True)
     game = Game.objects.get()
-    assert (game.mode, game.owner, game.imposter_count, game.hints_on) == ("online", table.host.user, 1, True)
+    assert (game.game, game.mode, game.host, game.settings["imposters"], game.settings["hints"]) == (
+        "imposter", "online", table.host.user, 1, True,
+    )
     assert [p.user for p in game.players.order_by("seat")] == [phone.user for phone in table.phones]
     draws = WordDraw.objects.order_by("user__google_id")
     assert [(draw.user, draw.own) for draw in draws] == [(p.user, p is table.host) for p in table.phones]
@@ -126,7 +128,7 @@ def test_two_impostors_get_different_hints_and_can_win(category: Category, impos
 def test_two_impostors_caught_leave_nothing_to_guess(category: Category, imposters: list[int]) -> None:
     imposters[:] = [1, 3]
     table = Table.of(5, category)
-    table.settings(category, imposters=2, hints_on=False)
+    table.settings(category, imposters=2, hints=False)
     table.start()
     assert table.phones[1].state()["round"]["me"]["secret"] is None
     table.ready()
@@ -236,7 +238,7 @@ def test_who_may_do_what(table: Table, category: Category) -> None:
     other = table.phones[1]
     for path, body in [
         ("start", {"after": None}),
-        ("settings", {"imposters": 1, "hints_on": True, "categories": []}),
+        ("settings", {"settings": {"imposters": 1, "hints": True}, "categories": []}),
         ("members", {"member": 1, "action": "remove"}),
         ("discuss", {"round": str(uuid.uuid4()), "ballot": 1}),
         ("voting", {"round": str(uuid.uuid4()), "ballot": 1}),
@@ -262,7 +264,7 @@ def test_start_needs_three_players_and_a_category(category: Category) -> None:
     table = Table.of(2, category)
     assert table.host.refused("start", {"after": None}) == "Za igru treba barem 3 igrača."
     table.seat(Phone("third"))
-    table.host.do("settings", {"imposters": 1, "hints_on": True, "categories": []})
+    table.host.do("settings", {"settings": {"imposters": 1, "hints": True}, "categories": []})
     assert table.host.refused("start", {"after": None}) == "Za igru odaberi barem jednu kategoriju."
     assert not Game.objects.exists() and not GamePlayer.objects.exists() and not RoundPlayer.objects.exists()
 

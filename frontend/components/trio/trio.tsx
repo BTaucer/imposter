@@ -1,15 +1,16 @@
 import { Crown, type LucideIcon, MessageCircle, Pencil, PersonStanding } from "lucide-react"
 import type { Dispatch } from "react"
-import { Stepper } from "@/components/settings"
+import { type PointRow, PointsSettings, Stepper } from "@/components/settings"
 import { type TeamGameProps, type TeamGameRules, useTeamGame } from "@/components/teams/game"
 import { COINS_UNIT, FinalScreen, OUTCOMES, ReadyScreen, ReviewScreen, TurnBar, signed, useTurnClock } from "@/components/teams/play"
 import { type Marker, TeamSetup } from "@/components/teams/setup"
 import { api } from "@/lib/api"
+import { SPEC, type TrioCoins, isDefault } from "@/lib/game-settings"
 import { TRIO_NAME } from "@/lib/games"
 import { plural } from "@/lib/plural"
 import { type Turn, circle, memberName, onTurn, teamName } from "@/lib/teams"
-import { type Trio, type TrioAction, betResults, hitsOf, loadTrio, methods, saveTrio, trioReducer } from "@/lib/trio"
-import { METHOD_NAMES, type Method, WORDS, WORD_COINS, maxStake, wordsCoins } from "@/lib/trio-rules"
+import { type Trio, type TrioAction, betResults, hitsOf, loadTrio, methods, saveTrio, trioReducer, trioSettings } from "@/lib/trio"
+import { METHOD_NAMES, type Method, WORDS, maxStake, wordsCoins } from "@/lib/trio-rules"
 import { useTapGuard } from "@/lib/tap-guard"
 import { TrioRulesButton } from "./rules"
 
@@ -23,6 +24,31 @@ const RULES: TeamGameRules<Trio, TrioAction> = {
   low: 3,
   draw: async (categories) => ({ type: "addTrioCards", cards: await api.drawTrioCards(categories, BATCH) }),
   unit: COINS_UNIT,
+  record: (key, game) => ({ key, game: "trio", settings: trioSettings(game) }),
+}
+
+const ORDINALS = ["Prva", "Druga", "Treća"]
+
+/** What the game pays, as the setup changes it; the stake only with bets on. */
+function coinRows(game: Trio, dispatch: Dispatch<TrioAction>): PointRow[] {
+  const { coins } = game
+  const set = (patch: Partial<TrioCoins>) => dispatch({ type: "setCoins", coins: patch })
+  const { words, ...range } = SPEC.trio.coins
+  return [
+    { id: "start", label: "Početni novčići", note: "Svaka ekipa počinje s toliko.", range: range.start, value: coins.start, onChange: (start) => set({ start }) },
+    ...coins.words.map((value, i): PointRow => ({
+      id: `word-${i}`,
+      label: `${ORDINALS[i]} riječ`,
+      note: `Kad ekipa pogodi ${ORDINALS[i].toLowerCase()} riječ poteza.`,
+      range: words,
+      value,
+      onChange: (v) => set({ words: coins.words.map((w, j) => (j === i ? v : w)) }),
+    })),
+    { id: "bonus", label: "Sve tri riječi", note: "Povrh toga, kad ekipa pogodi sve tri.", range: range.bonus, value: coins.bonus, onChange: (bonus) => set({ bonus }) },
+    ...(game.betting
+      ? [{ id: "maxStake", label: "Najveći ulog", note: "Najviše što kapetan smije uložiti, a nikad više nego što ekipa ima.", range: range.maxStake, value: coins.maxStake, onChange: (maxStake: number) => set({ maxStake }) }]
+      : []),
+  ]
 }
 
 const METHOD_ICONS: Record<Method, LucideIcon> = { explain: MessageCircle, draw: Pencil, act: PersonStanding }
@@ -55,7 +81,7 @@ function Bets({ game, dispatch }: { game: Trio; dispatch: Dispatch<TrioAction> }
           if (i === playing) return null
           const name = teamName(game.teams, i)
           const bet = game.bets[i] ?? null
-          const most = maxStake(team.points)
+          const most = maxStake(team.points, game.coins)
           return (
             <li key={team.color}>
               <div className="row">
@@ -103,7 +129,7 @@ function TurnScreen({ game, turn, dispatch }: { game: Trio; turn: Turn; dispatch
   const how = methods(game)
   return (
     <section className="s time tturn">
-      <TurnBar running={running} left={left} score={wordsCoins(hitsOf(turn))} dispatch={dispatch} unit={COINS_UNIT} />
+      <TurnBar running={running} left={left} score={wordsCoins(hitsOf(turn), game.coins)} dispatch={dispatch} unit={COINS_UNIT} />
       {!running ? (
         <div className="mid"><h2>Pauza</h2></div>
       ) : (
@@ -115,7 +141,7 @@ function TurnScreen({ game, turn, dispatch }: { game: Trio; turn: Turn; dispatch
                   <button className={outcome} aria-pressed={outcome === "hit"} onClick={() => dispatch({ type: "correct", index, outcome: outcome === "hit" ? "skip" : "hit" })}>
                     <MethodLabel method={how[index]} />
                     <b>{card.text}</b>
-                    <small>{outcome === "hit" ? "Pogođeno" : `${index + 1}. riječ · ${signed(WORD_COINS[index])}`}</small>
+                    <small>{outcome === "hit" ? "Pogođeno" : `${index + 1}. riječ · ${signed(game.coins.words[index] ?? 0)}`}</small>
                   </button>
                 </li>
               ))}
@@ -132,7 +158,7 @@ function TurnScreen({ game, turn, dispatch }: { game: Trio; turn: Turn; dispatch
 export function TrioGame(props: TeamGameProps) {
   const { game, dispatch, setupDispatch, selected, supply, play, askToQuit, quitControls } = useTeamGame(RULES, props)
   const { screen, turn } = game
-  const rules = <TrioRulesButton betting={game.betting} />
+  const rules = <TrioRulesButton betting={game.betting} coins={game.coins} />
 
   const marker: Marker = {
     isMarked: (team, member) => game.teams[team].captain === member,
@@ -181,11 +207,11 @@ export function TrioGame(props: TeamGameProps) {
           turn={turn}
           dispatch={dispatch}
           unit={COINS_UNIT}
-          total={wordsCoins(hitsOf(turn))}
-          worth={(outcome, i) => (outcome === "hit" ? WORD_COINS[i] : 0)}
+          total={wordsCoins(hitsOf(turn), game.coins)}
+          worth={(outcome, i) => (outcome === "hit" ? game.coins.words[i] ?? 0 : 0)}
           describe={(outcome, i) => `${METHOD_NAMES[how[i]]} · ${OUTCOMES[outcome]}`}
         >
-          {guessed === WORDS && <p className="blk notice">Sve tri! Bonus je već uračunat.</p>}
+          {guessed === WORDS && game.coins.bonus > 0 && <p className="blk notice">{`Sve tri! Bonus od ${game.coins.bonus} ${COINS_UNIT.count!(game.coins.bonus)} je već uračunat.`}</p>}
           {bets.length > 0 && (
             <div className="blk bets">
               <h2>Oklade</h2>
@@ -221,6 +247,14 @@ export function TrioGame(props: TeamGameProps) {
         onPlay={play}
         marker={marker}
         rules={rules}
+        seconds={SPEC.trio.seconds}
+        scoring={
+          <PointsSettings
+            rows={coinRows(game, setupDispatch)}
+            custom={!isDefault("trio", game.coins, ["coins"])}
+            onReset={() => setupDispatch({ type: "resetCoins" })}
+          />
+        }
         settings={
           <>
             <div className="row">

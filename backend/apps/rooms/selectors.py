@@ -61,6 +61,7 @@ def room_state_get(*, member: RoomMember) -> dict[str, Any]:
         "members": [],
         "requests": [],
         "settings": None,
+        "categories": None,
         "last_game": None,
         "game": None,
         "round": None,
@@ -84,11 +85,8 @@ def room_state_get(*, member: RoomMember) -> dict[str, Any]:
             for row in rows
             if row.status == RoomMember.Status.PENDING
         ]
-    state["settings"] = {
-        "imposters": room.imposter_count,
-        "hints_on": room.hints_on,
-        "categories": sorted(room.categories.values_list("pk", flat=True)),
-    }
+    state["settings"] = room.settings
+    state["categories"] = sorted(room.categories.values_list("pk", flat=True))
     if room.last_game_id is not None:
         players = _players_state(game=room.last_game_id, rows=rows)
         state["last_game"] = {"players": sorted(players, key=lambda player: -player["points"])}
@@ -106,6 +104,7 @@ def _iso(moment: datetime) -> str:
 def _game_state(*, game: Game, rows: list[RoomMember]) -> dict[str, Any]:
     return {
         "key": str(game.key),
+        "settings": game.settings,
         "rounds": round_list_all().filter(game=game).count(),
         "players": _players_state(game=game.pk, rows=rows),
     }
@@ -164,6 +163,7 @@ def _round_state(*, live: rounds.Live, user_id: int, host_id: int | None) -> dic
         "voted": sorted(int(voter) for voter in live["votes"]),
         "out": rounds.out_seats(live),
         "ballot": rounds.ballot_number(live),
+        "timer": live.get("timer"),
         "discussion_ms": live["discussion_ms"],
         "discussion_since": live["discussion_since"],
         "last_ballot": None

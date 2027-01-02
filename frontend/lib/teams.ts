@@ -4,13 +4,16 @@
  */
 import type { Card, Category } from "./api"
 import { defaultName, selectedCategories, toggled } from "./game"
+import { DEFAULTS, type GuessPoints, type Range, SPEC, clamp } from "./game-settings"
+import { queueFinish } from "./outbox"
 
 export const MIN_TEAMS = 2
 export const MAX_TEAMS = 6
 /** One explains, at least one guesses. */
 export const MIN_MEMBERS = 2
 export const MAX_MEMBERS = 8
-export const SECONDS = { min: 30, max: 180, step: 15 }
+/** The length of a turn, unless the game has its own. */
+export const SECONDS: Range = SPEC.guess.seconds
 /** More cards are fetched when fewer than this are left, so that a turn does not wait for the network. */
 export const LOW_DECK = 12
 export const DECK_BATCH = 20
@@ -41,6 +44,8 @@ export type TeamGame<T extends Team = Team> = {
   turns: number
   /** Drawn when the game starts; the team that begins and the order of the explainers follow from it. */
   seed: number
+  /** Names the game on the server from its start; `null` between games and for a game saved before it existed. */
+  key: string | null
   turn: Turn | null
 }
 
@@ -49,12 +54,13 @@ export const newTeam = (color: number): Team => ({ name: "", color, members: [""
 export const initialTeamGame: TeamGame = {
   screen: "setup",
   teams: [newTeam(0), newTeam(1)],
-  seconds: 60,
-  forbidden: false,
+  seconds: DEFAULTS.guess.seconds,
+  forbidden: DEFAULTS.guess.forbidden,
   categories: null,
   deck: [],
   turns: 0,
   seed: 0,
+  key: null,
   turn: null,
 }
 
@@ -69,8 +75,8 @@ export type TeamAction =
   | { type: "toggleCategory"; id: number; available: Category[] }
   /** `forbidden` is what the cards were drawn with, so that a late answer to an earlier setting is dropped. */
   | { type: "addCards"; cards: Card[]; forbidden: boolean }
-  /** `seed` is random, drawn by the caller. */
-  | { type: "startGame"; seed: number }
+  /** `seed` is random and `key` new, both made by the caller. */
+  | { type: "startGame"; seed: number; key?: string }
   | { type: "startTurn"; now: number }
   /** `card` is the one that was on the screen, so that a late tap does not judge the next one. */
   | { type: "play"; card: number; outcome: Outcome }
@@ -88,7 +94,8 @@ export type TeamAction =
 export const teamName = (teams: Team[], i: number) => teams[i].name.trim() || `Ekipa ${i + 1}`
 export const memberName = (team: Team, i: number) => team.members[i].trim() || defaultName(i)
 
-export const POINTS: Record<Outcome, number> = { hit: 1, forbidden: -1, skip: 0 }
+/** What each outcome of a word brings, unless the game says otherwise. */
+export const POINTS: GuessPoints = DEFAULTS.guess.points
 
 /** The outcomes a card can have, in the order a tap on the review screen goes through them. */
 export const outcomes = (forbidden: boolean): Outcome[] => (forbidden ? ["hit", "forbidden", "skip"] : ["hit", "skip"])
@@ -98,7 +105,7 @@ export function nextOutcome(forbidden: boolean, outcome: Outcome): Outcome {
   return all[(all.indexOf(outcome) + 1) % all.length]
 }
 
-export const turnPoints = (turn: Turn) => turn.played.reduce((sum, { outcome }) => sum + POINTS[outcome], 0)
+export const turnPoints = (turn: Turn, points: GuessPoints = POINTS) => turn.played.reduce((sum, { outcome }) => sum + points[outcome], 0)
 export const turnHits = (turn: Turn) => turn.played.filter((p) => p.outcome === "hit").length
 
 /** Numbers from 0 to 1, the same ones for the same seed (mulberry32). */
@@ -232,7 +239,7 @@ export function teamsReducer<G extends TeamGame<T>, T extends Team>(
     case "renameMember":
       return withTeam(action.team, (t) => ({ ...t, members: t.members.map((m, i) => (i === action.member ? action.name : m)) }))
     case "setSeconds":
-      return { ...game, seconds: Math.max(SECONDS.min, Math.min(SECONDS.max, action.seconds)) }
+      return { ...game, seconds: clamp(SECONDS, action.seconds) }
     case "toggleCategory": {
       const gone = !!game.categories?.length && !action.available.some((c) => game.categories!.includes(c.id))
       const chosen = gone || !game.categories ? selectedCategories(null, action.available) : game.categories
@@ -245,7 +252,7 @@ export function teamsReducer<G extends TeamGame<T>, T extends Team>(
       return { ...game, deck: [...deck, ...action.cards.filter((c) => !known.has(c.id))] }
     }
     case "startGame":
-      return { ...game, screen: "ready", teams: withoutPoints(), turns: 0, seed: action.seed, turn: null }
+      return { ...game, screen: "ready", teams: withoutPoints(), turns: 0, seed: action.seed, key: action.key ?? null, turn: null }
     case "startTurn":
       if (game.screen !== "ready" || !deck.length) return game
       return { ...game, screen: "turn", turn: { played: [], elapsed: 0, runningSince: action.now } }
@@ -279,9 +286,9 @@ export function teamsReducer<G extends TeamGame<T>, T extends Team>(
       return withTeam(action.team, (t) => ({ ...t, points: t.points + action.by }))
     case "finish":
       // A turn in progress does not count. Without a finished one there is no standing to show.
-      return game.turns ? { ...game, screen: "final", turn: null } : teamsReducer(game, { type: "reset" }, blank, settle)
+      return game.turns ? { ...game, screen: "final", key: null, turn: null } : teamsReducer(game, { type: "reset" }, blank, settle)
     case "reset":
-      return { ...game, screen: "setup", teams: withoutPoints(), turns: 0, turn: null }
+      return { ...game, screen: "setup", teams: withoutPoints(), turns: 0, key: null, turn: null }
   }
 }
 
@@ -316,7 +323,11 @@ export function loadTeamGame<G extends TeamGame<Team>>(
     const saved = JSON.parse(localStorage.getItem(key) ?? old ?? "null")
     if (!(saved?.game?.teams?.length >= MIN_TEAMS)) return initial
     const game: G = { ...initial, ...saved.game }
-    if (!current(saved.game) || Date.now() - saved.savedAt >= RESUME_MS) return { ...reset(game), deck: [] }
+    if (!current(saved.game) || Date.now() - saved.savedAt >= RESUME_MS) {
+      // Too old to continue: the game is over.
+      if (game.key) queueFinish(game.key)
+      return { ...reset(game), deck: [] }
+    }
     // A turn cut off by a reload waits, paused, and does not lose the time in between.
     return game.turn ? { ...game, turn: stopped(game.turn, saved.savedAt) } : game
   } catch {

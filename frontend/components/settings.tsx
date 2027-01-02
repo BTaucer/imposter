@@ -4,6 +4,7 @@ import { Modal } from "@/components/modal"
 import type { Category, Role } from "@/lib/api"
 import { categoryIcon } from "@/lib/category-icons"
 import { MAX_MINUTES, MIN_MINUTES, maxImposters } from "@/lib/game"
+import { type ImposterPoints, type Range, SPEC } from "@/lib/game-settings"
 import { plural } from "@/lib/plural"
 
 /* The controls of a game's settings, the same on one phone and in an online room. */
@@ -82,26 +83,69 @@ export function ImposterSettings({ players, imposters, hint, disabled, onImposte
 type TimeLimitProps = {
   timed: boolean
   minutes: number
+  disabled?: boolean
   onTimed: () => void
   onMinutes: (minutes: number) => void
 }
 
-export function TimeLimitSettings({ timed, minutes, onTimed, onMinutes }: TimeLimitProps) {
+export function TimeLimitSettings({ timed, minutes, disabled, onTimed, onMinutes }: TimeLimitProps) {
   return (
     <div className="blk">
       <div className="row">
         <div><h2>Vremensko ograničenje</h2><p>Odbrojava vrijeme za raspravu.</p></div>
-        <button className="sw" role="switch" aria-checked={timed} aria-label="Vremensko ograničenje" onClick={onTimed} />
+        <button className="sw" role="switch" aria-checked={timed} aria-label="Vremensko ograničenje" disabled={disabled} onClick={onTimed} />
       </div>
       {timed && (
         <div className="row">
           <h2>Minute</h2>
-          <Stepper label="Minute" value={minutes} min={MIN_MINUTES} max={MAX_MINUTES} onChange={onMinutes} />
+          <Stepper label="Minute" value={minutes} min={MIN_MINUTES} max={MAX_MINUTES} disabled={disabled} onChange={onMinutes} />
         </div>
       )}
     </div>
   )
 }
+
+/** A setting of the scoring: what it is, when it is given, and its allowed values. */
+export type PointRow = { id: string; label: string; note: string; range: Range; value: number; onChange: (value: number) => void }
+
+type PointsProps = {
+  rows: PointRow[]
+  /** Whether any value differs from the default; said while the section is closed. */
+  custom: boolean
+  disabled?: boolean
+  onReset: () => void
+}
+
+/** What the game pays, closed until opened: a stepper for each reason, and back to the defaults. */
+export function PointsSettings({ rows, custom, disabled, onReset }: PointsProps) {
+  return (
+    <details className="blk opts">
+      <summary>
+        <span><b>Bodovanje</b><small>{custom ? "Prilagođeno" : "Zadano"}</small></span>
+      </summary>
+      {rows.map(({ id, label, note, range, value, onChange }) => (
+        <div className="row" key={id}>
+          <div><h2>{label}</h2><p>{note}</p></div>
+          <Stepper label={label} value={value} min={range.min} max={range.max} step={range.step} disabled={disabled} onChange={onChange} />
+        </div>
+      ))}
+      <button className="txt" disabled={disabled || !custom} onClick={onReset}>Vrati zadano</button>
+    </details>
+  )
+}
+
+const IMPOSTER_REASONS: [keyof ImposterPoints, string, string][] = [
+  ["hit", "Glas za uljeza", "Civil koji je glasao za uljeza, u bilo kojem glasanju."],
+  ["first", "Prvi glas za uljeza", "Još toliko civilu koji je za uljeza glasao već u prvom glasanju."],
+  ["allCaught", "Svi uljezi otkriveni", "Svakom civilu, i izbačenom, kad su uhvaćeni svi uljezi."],
+  ["civilOut", "Uljez preživi glasanje", "Izbačen je civil, a uljez ostaje u igri. Najviše dvaput u rundi."],
+  ["hidden", "Uljez ostane skriven", "Uljez kojeg nitko nije otkrio do kraja runde."],
+  ["word", "Uljez pogodi riječ", "Jedini uljez, kad ga uhvate, pogodi riječ."],
+]
+
+/** The scoring of Uljez, the same on one phone and in an online room. */
+export const imposterPointRows = (points: ImposterPoints, onChange: (reason: keyof ImposterPoints, value: number) => void): PointRow[] =>
+  IMPOSTER_REASONS.map(([id, label, note]) => ({ id, label, note, range: SPEC.imposter.points[id], value: points[id], onChange: (value) => onChange(id, value) }))
 
 type PickerProps = {
   categories: Category[] | null

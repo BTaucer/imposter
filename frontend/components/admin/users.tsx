@@ -163,7 +163,7 @@ function UserDetail({ user, onClose }: { user: AdminUser; onClose: () => void })
               ["E-mail", detail.data.email],
               ["Račun otvoren", formatDate(detail.data.created_at)],
               ["Zadnja prijava", formatDateTime(detail.data.last_login)],
-              ["Igre (Uljez)", <Link key="g" href={`/admin/uljez/igre?q=${encodeURIComponent(user.email)}`}>{detail.data.games}</Link>],
+              ["Igre (Uljez)", <Link key="g" href={`/admin/igre?game=imposter&q=${encodeURIComponent(user.email)}`}>{detail.data.games}</Link>],
               ...GAME_IDS.map((id) => [`Izvlačenja: ${gameName(id)}`, detail.data!.draws_by_game[id]]),
               ["Aktivne sesije", <Link key="s" href={`/admin/korisnici/sesije?user=${user.id}`}>{detail.data.sessions}</Link>],
             ].map(([label, value]) => (

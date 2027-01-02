@@ -8,6 +8,7 @@ from django.utils import timezone
 from apps.categories.policies import CategoryAccess, CategoryPolicy
 from apps.categories.selectors import category_list_with_usage
 from apps.core.exceptions import ApplicationError
+from apps.games.settings_schema import IMPOSTER, settings_default
 from apps.rooms import live as rounds
 from apps.rooms.models import ACTIVE_STATUSES, Room, RoomMember
 from apps.rooms.selectors import room_list_all, room_member_current, room_member_list_all
@@ -122,7 +123,12 @@ def _room_insert(*, user: User) -> Room:
             continue
         try:
             with transaction.atomic():  # another request may take the code first
-                return Room.objects.create(code=code, host=user, version=secrets.randbelow(10**6) + 1)
+                return Room.objects.create(
+                    code=code,
+                    host=user,
+                    version=secrets.randbelow(10**6) + 1,
+                    settings=settings_default(IMPOSTER),
+                )
         except IntegrityError:
             continue
     raise ApplicationError("Trenutno nema slobodnih soba. Pokušaj ponovno.")
@@ -284,12 +290,12 @@ def room_forget_users(*, user_ids: list[int]) -> None:
     """Before accounts are deleted: take them out of their rooms so that the rooms go on."""
     touched = set(
         room_member_list_all().filter(user__in=user_ids, status__in=ACTIVE_STATUSES).values_list("room", flat=True)
-    ) | set(room_list_all().open().filter(game__owner__in=user_ids).values_list("pk", flat=True))
+    ) | set(room_list_all().open().filter(game__host__in=user_ids).values_list("pk", flat=True))
     with transaction.atomic():
         for room_id in sorted(touched):
             room = room_lock(room_id=room_id)
-            if room.game_id is not None and room.game.owner_id in user_ids:
-                room.game, room.live = None, None  # the game is deleted with its owner
+            if room.game_id is not None and room.game.host_id in user_ids:
+                room.game, room.live = None, None  # the game is deleted with its host
             leaving = room_member_list_all().filter(room=room, user__in=user_ids, status__in=ACTIVE_STATUSES)
             for member in list(leaving):
                 if room.closed_at is None:

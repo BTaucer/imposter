@@ -5,11 +5,13 @@
  * own deck of single words stays empty.
  */
 import type { TrioCard } from "./api"
+import { DEFAULTS, SPEC, type TrioCoins, type TrioSettings, clamp, complete, reset } from "./game-settings"
+import { queueFinish } from "./outbox"
 import {
   type Team, type TeamAction, type TeamGame, type Turn, below, initialTeamGame, loadTeamGame, newTeam, onTurn, randoms, saveTeamGame, stopped,
   teamSeed, teamsReducer,
 } from "./teams"
-import { type Bet, type Method, START_COINS, betCoins, placedBet, settleTurn } from "./trio-rules"
+import { type Bet, type Method, betCoins, placedBet, settleTurn } from "./trio-rules"
 
 /** `captain` is a member; `null` until one is picked, by the players or at the start by the game. */
 export type TrioTeam = Team & { captain: number | null }
@@ -18,6 +20,8 @@ export type TrioTeam = Team & { captain: number | null }
 export type Trio = TeamGame<TrioTeam> & {
   /** Whether the captains of the other teams may bet on each turn. */
   betting: boolean
+  /** What the teams start with, what the words pay and how much may be staked. */
+  coins: TrioCoins
   /** The bets on the turn being played, by team; a missing one is no bet. Placed before the turn, settled when it is confirmed. */
   bets: (Bet | null)[]
   /** Cards waiting to be played, one a turn. */
@@ -28,13 +32,24 @@ export type Trio = TeamGame<TrioTeam> & {
 
 const blank = (color: number): TrioTeam => ({ ...newTeam(color), captain: null })
 
-export const initialTrio: Trio = { ...initialTeamGame, teams: [blank(0), blank(1)], seconds: 90, betting: true, bets: [], cards: [], card: null }
+export const initialTrio: Trio = {
+  ...initialTeamGame,
+  teams: [blank(0), blank(1)],
+  seconds: DEFAULTS.trio.seconds,
+  betting: DEFAULTS.trio.betting,
+  coins: DEFAULTS.trio.coins,
+  bets: [],
+  cards: [],
+  card: null,
+}
 
 export type TrioAction =
   | TeamAction
   /** Picks a member as the captain, or, picked already, lets the game pick one. */
   | { type: "setCaptain"; team: number; member: number }
   | { type: "setBetting"; betting: boolean }
+  | { type: "setCoins"; coins: Partial<TrioCoins> }
+  | { type: "resetCoins" }
   | { type: "bet"; team: number; bet: Bet | null }
   | { type: "addTrioCards"; cards: TrioCard[] }
 
@@ -42,6 +57,9 @@ const CAPTAIN_SALT = 0x68e31da4
 
 /** A team's captain, picked by the game when the players have not. */
 export const drawnCaptain = (members: number, seed: number, team: number) => below(randoms(teamSeed(seed ^ CAPTAIN_SALT, team)), members)
+
+/** What the game is played with, as the server records it. */
+export const trioSettings = ({ seconds, betting, coins }: Trio): TrioSettings => ({ seconds, betting, coins })
 
 /** The methods of the words of the turn on play, or before it of the next card, in the order they are given. */
 export const methods = (game: Pick<Trio, "card" | "cards">): Method[] => (game.card ?? game.cards[0])?.words.map((w) => w.method) ?? []
@@ -62,7 +80,7 @@ export function betResults(game: Trio, turn: Turn): { team: number; bet: Bet; co
 /** What a confirmed turn brings each team, as `./trio-rules` says. */
 const settle = (game: Trio, turn: Turn) => {
   const { team } = onTurn(game)
-  return settleTurn(game.teams.map((t) => t.points), team, hitsOf(turn), game.teams.map((_, i) => (i === team ? null : game.bets[i] ?? null)))
+  return settleTurn(game.teams.map((t) => t.points), team, hitsOf(turn), game.teams.map((_, i) => (i === team ? null : game.bets[i] ?? null)), game.coins)
 }
 
 export function trioReducer(game: Trio, action: TrioAction): Trio {
@@ -76,10 +94,16 @@ export function trioReducer(game: Trio, action: TrioAction): Trio {
     }
     case "setBetting":
       return game.screen === "setup" ? { ...game, betting: action.betting } : game
+    case "setCoins":
+      return game.screen === "setup" ? { ...game, coins: complete("trio", { coins: { ...game.coins, ...action.coins } }).coins } : game
+    case "resetCoins":
+      return game.screen === "setup" ? { ...game, coins: reset("trio").coins } : game
+    case "setSeconds":
+      return { ...game, seconds: clamp(SPEC.trio.seconds, action.seconds) }
     case "bet": {
       const team = teams[action.team]
       if (game.screen !== "ready" || !game.betting || !team || action.team === onTurn(game).team) return game
-      const bet = placedBet(action.bet, team.points)
+      const bet = placedBet(action.bet, team.points, game.coins)
       return { ...game, bets: teams.map((_, i) => (i === action.team ? bet : game.bets[i] ?? null)) }
     }
     case "removeMember": {
@@ -96,7 +120,7 @@ export function trioReducer(game: Trio, action: TrioAction): Trio {
       const picked = (t: TrioTeam) => t.captain !== null && t.captain >= 0 && t.captain < t.members.length
       return {
         ...next,
-        teams: next.teams.map((t, i) => ({ ...t, points: START_COINS, captain: picked(t) ? t.captain : drawnCaptain(t.members.length, action.seed, i) })),
+        teams: next.teams.map((t, i) => ({ ...t, points: game.coins.start, captain: picked(t) ? t.captain : drawnCaptain(t.members.length, action.seed, i) })),
         bets: [],
       }
     }
@@ -139,11 +163,17 @@ const KEY = "trio-v1"
 
 export const saveTrio = (game: Trio) => saveTeamGame(KEY, game)
 
-export const loadTrio = (): Trio =>
-  loadTeamGame([KEY], initialTrio, (game) => ({ ...trioReducer(game, { type: "reset" }), cards: [] }),
+export function loadTrio(): Trio {
+  const game = loadTeamGame([KEY], initialTrio, (game) => ({ ...trioReducer(game, { type: "reset" }), cards: [] }),
     (saved) => typeof saved.seed === "number" && typeof saved.betting === "boolean" && Array.isArray(saved.bets) && Array.isArray(saved.cards))
+  // A game saved before the coins were a setting plays with the defaults.
+  const { seconds, coins } = complete("trio", game)
+  return { ...game, seconds, coins }
+}
 
-/** For the next person who signs in: no game and no cards. The names of the teams may stay. */
+/** For the next person who signs in: no game and no cards. The names of the teams and the settings may stay. */
 export function forgetTrio(): void {
-  saveTrio({ ...trioReducer(loadTrio(), { type: "reset" }), deck: [], cards: [] })
+  const game = loadTrio()
+  if (game.key) queueFinish(game.key)
+  saveTrio({ ...trioReducer(game, { type: "reset" }), deck: [], cards: [] })
 }

@@ -1,3 +1,4 @@
+import type { GuessSettings, ImposterSettings, TrioSettings } from "./game-settings"
 import type { Command, Room } from "./room"
 import type { Ballot } from "./scoring"
 
@@ -15,11 +16,14 @@ export type TrioCard = { id: number; category: number; words: { id: number; text
 export type Rating = "up" | "down"
 export type FeedbackRequest = { word: number; round_id: string; rating: Rating; comment: string }
 
-/** A finished round, as the server records it. Players are seats. */
+/** A finished round, as the server records it. Players are seats; `settings` are those the game is played with. */
 export type RoundRecord = {
-  game: { key: string; players: string[]; hints_on: boolean }
+  game: { key: string; players: string[]; settings: ImposterSettings }
   round: { key: string; number: number; word: number; imposters: number[]; ballots: Ballot[]; guessed: boolean | null }
 }
+
+/** A game of Pogađaj or Sveta Trojka, recorded when it starts: nothing but what it is played with. */
+export type GameRecord = { key: string } & ({ game: "guess"; settings: GuessSettings } | { game: "trio"; settings: TrioSettings })
 
 export const LOGIN_URL = "/api/auth/google/"
 
@@ -71,6 +75,7 @@ export const api = {
   // Kept alive: it may be sent while the page is being left.
   sendFeedback: (feedback: FeedbackRequest) => request<void>("/api/words/feedback/", feedback, true),
   recordRound: (record: RoundRecord) => request<unknown>("/api/games/rounds/", record, true),
+  recordGame: (record: GameRecord) => request<unknown>("/api/games/", record, true),
   finishGame: (key: string) => request<void>(`/api/games/${key}/finish/`, {}, true),
   // Answers nothing when `version` is still the newest.
   room: (version?: number) =>

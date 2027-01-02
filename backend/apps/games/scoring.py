@@ -1,7 +1,8 @@
 """Checking and scoring one round: the rules of docs/scoring.md, free of Django and the database.
 
 Players are their seats, 0 to players - 1. A ballot is
-`{"votes": [{"voter": int, "target": int}], "out": int}`.
+`{"votes": [{"voter": int, "target": int}], "out": int}`. `points` is what each reason is worth,
+the `points` of Uljez's settings (apps/games/game_settings.json); without it, the defaults.
 The frontend has the same rules in TypeScript; both must pass docs/scoring-cases.json.
 """
 
@@ -11,11 +12,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from apps.core.exceptions import ApplicationError
+from apps.games.settings_schema import IMPOSTER, settings_default
 
 MIN_PLAYERS = 3
 MAX_PLAYERS = 12
 CIVILIANS = "civilians"
 IMPOSTERS = "imposters"
+DEFAULT_POINTS: Mapping[str, int] = settings_default(IMPOSTER)["points"]
 
 
 @dataclass(frozen=True)
@@ -29,7 +32,12 @@ def max_imposters(players: int) -> int:
 
 
 def score_round(
-    *, players: int, imposters: Sequence[int], ballots: Sequence[Mapping[str, Any]], guessed: bool | None
+    *,
+    players: int,
+    imposters: Sequence[int],
+    ballots: Sequence[Mapping[str, Any]],
+    guessed: bool | None,
+    points: Mapping[str, int] = DEFAULT_POINTS,
 ) -> RoundScore:
     """Winner and points of a round. Refuses one the rules make impossible."""
     imps = _check_setup(players=players, imposters=imposters)
@@ -52,13 +60,14 @@ def score_round(
     if (guessed is not None) != lone_caught:
         raise ApplicationError("Riječ pogađa samo jedini uljez kad je uhvaćen.")
 
-    points = [
-        _imposter_points(seat=seat, living=living, survived=survived[seat], guessed=guessed)
+    worth = {**DEFAULT_POINTS, **points}
+    by_seat = [
+        _imposter_points(seat=seat, living=living, survived=survived[seat], guessed=guessed, worth=worth)
         if seat in imps
-        else _civilian_points(seat=seat, imposters=imps, ballots=ballots, winner=winner)
+        else _civilian_points(seat=seat, imposters=imps, ballots=ballots, winner=winner, worth=worth)
         for seat in range(players)
     ]
-    return RoundScore(winner=winner, points=points)
+    return RoundScore(winner=winner, points=by_seat)
 
 
 def _check_setup(*, players: int, imposters: Sequence[int]) -> set[int]:
@@ -95,19 +104,21 @@ def winner_of(*, living: set[int], imposters: set[int]) -> str | None:
 
 
 def _civilian_points(
-    *, seat: int, imposters: set[int], ballots: Sequence[Mapping[str, Any]], winner: str
+    *, seat: int, imposters: set[int], ballots: Sequence[Mapping[str, Any]], winner: str, worth: Mapping[str, int]
 ) -> int:
     hits = [
         any(vote["voter"] == seat and vote["target"] in imposters for vote in ballot["votes"])
         for ballot in ballots
     ]
-    return any(hits) + hits[0] + (winner == CIVILIANS)
+    return worth["hit"] * any(hits) + worth["first"] * hits[0] + worth["allCaught"] * (winner == CIVILIANS)
 
 
-def _imposter_points(*, seat: int, living: set[int], survived: int, guessed: bool | None) -> int:
-    points = 2 * min(survived, 2)
+def _imposter_points(
+    *, seat: int, living: set[int], survived: int, guessed: bool | None, worth: Mapping[str, int]
+) -> int:
+    points = worth["civilOut"] * min(survived, 2)
     if seat in living:
-        points += 2
+        points += worth["hidden"]
     if guessed:  # only ever set for a lone impostor who was caught
-        points += 2
+        points += worth["word"]
     return points

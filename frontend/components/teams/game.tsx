@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react"
 import { CLOSE, Icon } from "@/components/icons"
 import { Modal } from "@/components/modal"
-import { ApiError, type Category } from "@/lib/api"
-import { selectedCategories } from "@/lib/game"
+import { ApiError, type Category, type GameRecord } from "@/lib/api"
+import { newGameKey, selectedCategories } from "@/lib/game"
+import { queueFinish, queueGame } from "@/lib/outbox"
 import { type TeamAction, type TeamGame, isCircleDone, nameProblem } from "@/lib/teams"
 import { POINTS_UNIT, type Unit } from "./play"
 
@@ -33,6 +34,8 @@ export type TeamGameRules<G, A> = {
   draw: (categories: number[], game: G) => Promise<A | TeamAction>
   /** How the game names its score; points unless said otherwise. */
   unit?: Unit
+  /** What the server records of a game starting with `key`: which game it is and its settings. */
+  record: (key: string, game: G) => GameRecord
 }
 
 /** A random number for the order of play. */
@@ -89,7 +92,10 @@ export function useTeamGame<G extends TeamGame, A>(rules: TeamGameRules<G, A>, {
     const problem = nameProblem(game.teams)
     if (problem) return setError(problem)
     if (!selected.length) return setError("Za igru odaberi barem jednu kategoriju.")
-    if (left(game) || (await draw(selected, game))) dispatch({ type: "startGame", seed: newSeed() })
+    if (!left(game) && !(await draw(selected, game))) return
+    const key = newGameKey()
+    dispatch({ type: "startGame", seed: newSeed(), key })
+    queueGame(rules.record(key, game))
   }
 
   const askToQuit = () => {
@@ -101,6 +107,7 @@ export function useTeamGame<G extends TeamGame, A>(rules: TeamGameRules<G, A>, {
     setQuitting(null)
   }
   const quit = () => {
+    if (game.key) queueFinish(game.key)
     setQuitting(null)
     setError("")
     dispatch({ type: "finish" })

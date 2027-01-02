@@ -624,6 +624,7 @@ class RoomOutputSerializer(serializers.Serializer):
     code = serializers.CharField()
     status = serializers.SerializerMethodField()
     host = UserRefSerializer(allow_null=True)
+    settings = serializers.DictField()
     members = serializers.SerializerMethodField()
     rounds = serializers.IntegerField(source="round_count")
     created_at = serializers.DateTimeField()
@@ -662,9 +663,10 @@ class GameOutputSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     created_at = serializers.DateTimeField()
     finished_at = serializers.DateTimeField(allow_null=True)
+    game = serializers.CharField()
     mode = serializers.CharField()
-    hints_on = serializers.BooleanField()
-    owner = UserRefSerializer()
+    settings = serializers.DictField()
+    host = UserRefSerializer()
     players = serializers.SerializerMethodField()
 
     def get_players(self, game: Game) -> list[str]:
@@ -711,6 +713,7 @@ class GameDetailOutputSerializer(GameOutputSerializer):
 
 class GameListApi(ManageApi):
     class FilterSerializer(serializers.Serializer):
+        game = serializers.ChoiceField(choices=Game.Kind.choices, required=False)
         mode = serializers.ChoiceField(choices=Game.Mode.choices, required=False)
         q = serializers.CharField(required=False, max_length=100)
 

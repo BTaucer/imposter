@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react"
 import { ApiError, type Category, NETWORK_ERROR, api } from "@/lib/api"
-import { type Action, duplicateName, initialGame, isScored, newGameKey, pickImposters, playerName, reducer, selectedCategories } from "@/lib/game"
+import { type Action, duplicateName, imposterSettings, initialGame, isScored, newGameKey, pickImposters, playerName, reducer, selectedCategories } from "@/lib/game"
 import type { Opening } from "@/lib/games"
 import { forgetGuess } from "@/lib/guess"
 import { flush, queueFinish, queueRound, setOwner } from "@/lib/outbox"
@@ -161,7 +161,7 @@ export function Game() {
     if (!round_id || !key || unscored.current !== round_id) return
     unscored.current = null
     queueRound({
-      game: { key, players: game.players.map((_, i) => playerName(game.players, i)), hints_on: game.hint },
+      game: { key, players: game.players.map((_, i) => playerName(game.players, i)), settings: imposterSettings(game) },
       round: { key: round_id, number: game.rounds, word: id, imposters: round.imposters, ballots: round.ballots, guessed: round.guessed },
     })
   }, [game.round])

@@ -1,11 +1,12 @@
 /** The rules of the game, free of React and of the network. */
 import type { Category, DrawnWord, Rating } from "./api"
-import { type Ballot, type Vote, type Winner, canGuess, leaders, roundWinner, scoreRound, seatsIn } from "./scoring"
+import { DEFAULTS, type ImposterPoints, type ImposterSettings, SPEC, clamp, reset } from "./game-settings"
+import { type Ballot, type ReasonKey, type Vote, type Winner, canGuess, leaders, roundWinner, scoreRound, seatsIn } from "./scoring"
 
 export const MIN_PLAYERS = 3
 export const MAX_PLAYERS = 12
-export const MIN_MINUTES = 1
-export const MAX_MINUTES = 30
+export const MIN_MINUTES = SPEC.imposter.timer.min
+export const MAX_MINUTES = SPEC.imposter.timer.max
 
 export type Screen = "home" | "setup" | "pass" | "discuss" | "vote" | "result" | "guess" | "board" | "final"
 export type Player = { name: string; color: number; points: number }
@@ -42,6 +43,8 @@ export type Game = {
   /** Whether each discussion is limited to `minutes`; those are kept while it is off. */
   timed: boolean
   minutes: number
+  /** What each reason of docs/scoring.md is worth in this game's rounds. */
+  points: ImposterPoints
   /** Chosen category ids; `null` until the player has chosen, see `selectedCategories`. */
   categories: number[] | null
   /** Names this game on the server; `null` for a game saved before it existed. */
@@ -53,10 +56,11 @@ export type Game = {
 export const initialGame: Game = {
   screen: "home",
   players: [0, 1, 2, 3].map((color) => ({ name: "", color, points: 0 })),
-  imposters: 1,
-  hint: true,
-  timed: false,
-  minutes: 5,
+  imposters: DEFAULTS.imposter.imposters,
+  hint: DEFAULTS.imposter.hints,
+  timed: DEFAULTS.imposter.timer !== null,
+  minutes: DEFAULTS.imposter.timer ?? 5,
+  points: DEFAULTS.imposter.points,
   categories: null,
   key: null,
   rounds: 0,
@@ -73,6 +77,8 @@ export type Action =
   | { type: "toggleHint" }
   | { type: "toggleTimed" }
   | { type: "setMinutes"; minutes: number }
+  | { type: "setPoints"; reason: ReasonKey; points: number }
+  | { type: "resetPoints" }
   | { type: "toggleCategory"; id: number; available: Category[] }
   | { type: "startRound"; word: DrawnWord; imposters: number[]; newGame: boolean; gameKey?: string }
   | { type: "nextTurn"; now: number }
@@ -92,7 +98,15 @@ export const defaultName = (i: number) => `Igrač ${i + 1}`
 
 export const playerName = (players: Player[], i: number) => players[i].name.trim() || defaultName(i)
 
-export const maxImposters = (players: number) => Math.max(1, Math.floor((players - 1) / 2))
+export const maxImposters = (players: number) => Math.max(1, Math.min(SPEC.imposter.imposters.max, Math.floor((players - 1) / 2)))
+
+/** What the game is played with, as the server records it. */
+export const imposterSettings = (game: Game): ImposterSettings => ({
+  imposters: game.imposters,
+  hints: game.hint,
+  timer: game.timed ? game.minutes : null,
+  points: game.points,
+})
 
 /** Whose turn it is to vote, in seat order; `null` when everyone still in has voted. */
 export function nextVoter(players: number, round: Round): number | null {
@@ -195,7 +209,7 @@ const stopped = (r: Round, now: number) => ({ elapsed: elapsedMs(r, now), runnin
 /** Gives the points of a finished round. */
 function score(game: Game, round: Round, screen: Screen): Game {
   const { imposters, ballots, guessed } = round
-  const { points, winner } = scoreRound({ players: game.players.length, imposters, ballots, guessed })
+  const { points, winner } = scoreRound({ players: game.players.length, imposters, ballots, guessed }, game.points)
   return {
     ...game,
     screen,
@@ -255,6 +269,10 @@ export function reducer(game: Game, action: Action): Game {
       return { ...game, timed: !game.timed }
     case "setMinutes":
       return { ...game, minutes: Math.max(MIN_MINUTES, Math.min(MAX_MINUTES, action.minutes)) }
+    case "setPoints":
+      return { ...game, points: { ...game.points, [action.reason]: clamp(SPEC.imposter.points[action.reason], action.points) } }
+    case "resetPoints":
+      return { ...game, points: reset("imposter").points }
     case "toggleCategory": {
       const { id } = action
       // A saved choice is edited as it is, so a category closed only for today stays chosen.

@@ -40,7 +40,7 @@ def payload(word: Word, **changes: Any) -> dict[str, Any]:
     path = Path(__file__).resolve().parents[4] / "docs" / "scoring-cases.json"
     case = next(c for c in json.loads(path.read_text()) if c["name"] == "two impostors, one caught, one escapes")
     body = {
-        "game": {"key": str(uuid.uuid4()), "players": list(NAMES), "hints_on": True},
+        "game": {"key": str(uuid.uuid4()), "players": list(NAMES), "settings": {"imposters": 2, "hints": True}},
         "round": {
             "key": str(uuid.uuid4()),
             "number": 1,

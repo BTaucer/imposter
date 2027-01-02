@@ -32,6 +32,7 @@ def test_empty_period_has_every_day(api: APIClient) -> None:
     assert body["per_day"][0] == {
         "date": days[0],
         "draws": {"imposter": 0, "guess": 0, "trio": 0},
+        "games": {"imposter": 0, "guess": 0, "trio": 0},
         "rounds": 0,
         "new_users": 0,
         "active_users": 0,
@@ -59,6 +60,11 @@ def test_numbers(api: APIClient, boss: User, table: Table, django_assert_max_num
     WordDraw.objects.create(user=ana, word=kruh, game="guess", created_at=local(0, time(0, 30)))
     WordDraw.objects.create(user=ana, word=kruh, game="trio", created_at=local(1, time(23, 30)))
     WordDraw.objects.create(user=ana, word=kruh, game="trio", created_at=local(40, time(12)))  # before the period
+    for game, days_ago in [("guess", 0), ("trio", 1), ("trio", 40)]:
+        Game.objects.create(
+            key=uuid.uuid4(), game=game, host=ana, mode="single_phone", settings={},
+            created_at=local(days_ago, time(12)),
+        )
     old = make_user("old")
     User.objects.filter(pk=old.pk).update(created_at=local(40, time(12)))
     WordFeedback.objects.create(word=kruh, user=ana, round_id=uuid.uuid4(), rating="down")
@@ -85,12 +91,16 @@ def test_numbers(api: APIClient, boss: User, table: Table, django_assert_max_num
     assert body["imposter"] == {
         "games": 2, "rounds": 2, "online_rounds": 0, "civilian_wins": 0, "imposter_wins": 2,
     }
+    assert body["games"] == {"imposter": 2, "guess": 1, "trio": 1}
     assert body["rooms"] == {"open": 0, "playing": 1, "members": 5}
     assert body["feedback"] == {"up": 1, "down": 1}
 
     today, yesterday = body["per_day"][-1], body["per_day"][-2]
     assert today["draws"] == {"imposter": 2, "guess": 1, "trio": 0}
     assert yesterday["draws"] == {"imposter": 0, "guess": 0, "trio": 1}
+    assert (today["games"], yesterday["games"]) == (
+        {"imposter": 2, "guess": 1, "trio": 0}, {"imposter": 0, "guess": 0, "trio": 1},
+    )
     assert (today["rounds"], today["new_users"], today["active_users"]) == (2, 7, 6)
     assert (yesterday["rounds"], yesterday["new_users"], yesterday["active_users"]) == (0, 0, 1)
     assert sum(row["draws"]["trio"] for row in body["per_day"]) == 1
@@ -98,4 +108,4 @@ def test_numbers(api: APIClient, boss: User, table: Table, django_assert_max_num
     assert body["top_words"][0] == {"id": kruh.pk, "text": "Kruh", "category": "Test", "draws": 3}
     assert body["top_words"][1]["draws"] == 1
     assert body["worst_words"] == [{"id": kruh.pk, "text": "Kruh", "category": "Test", "up": 1, "down": 1}]
-    assert Game.objects.count() == 2  # the room's game is stored when its first round is dealt
+    assert Game.objects.filter(game="imposter").count() == 2  # the room's game is stored when its first round is dealt

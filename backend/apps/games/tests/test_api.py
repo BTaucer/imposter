@@ -52,9 +52,15 @@ def test_first_round_stores_the_game(user: User, player: APIClient, word: Word) 
     assert response.status_code == 200, response.json()
     assert response.json() == {"points": [6, 2, 2, 0, 2], "winner": "imposters"}
     game = Game.objects.get()
-    assert (str(game.key), game.owner, game.mode, game.hints_on, game.imposter_count, game.finished_at) == (
-        body["game"]["key"], user, "single_phone", True, 2, None,
+    assert (str(game.key), game.game, game.host, game.mode, game.finished_at) == (
+        body["game"]["key"], "imposter", user, "single_phone", None,
     )
+    assert game.settings == {
+        "imposters": 2,
+        "hints": True,
+        "timer": None,
+        "points": {"hit": 1, "first": 1, "allCaught": 1, "civilOut": 2, "hidden": 2, "word": 2},
+    }
     assert list(game.players.order_by("seat").values_list("seat", "name", "user")) == [
         (seat, name, None) for seat, name in enumerate(NAMES)
     ]
@@ -186,7 +192,8 @@ def test_impossible_round_is_refused_and_stores_nothing(player: APIClient, word:
         {"game": {"players": ["x" * 41, "b", "c", "d", "e"]}},
         {"game": {"players": [" ", "b", "c", "d", "e"]}},
         {"game": {"players": ["a"] * 13}},
-        {"game": {"hints_on": None}},
+        {"game": {"settings": None}},
+        {"game": {"settings": [1]}},
         {"round": {"number": 0}},
         {"round": {"word": 0}},
         {"round": {"imposters": [-1]}},
@@ -251,3 +258,115 @@ def test_the_same_round_twice_at_once(user: User, word: Word) -> None:
             answers = list(pool.map(post, [client_of(user), client_of(user)]))
         assert answers == [(200, {"points": [6, 2, 2, 0, 2], "winner": "imposters"})] * 2
         assert counts() == [n * (i + 1) for n in (1, 5, 1, 5, 3, 12)]
+
+
+CUSTOM = {"hit": 0, "first": 0, "allCaught": 0, "civilOut": 1, "hidden": 5, "word": 0}
+
+
+def test_a_round_is_scored_with_the_games_points(player: APIClient, word: Word) -> None:
+    body = payload(word, game={"settings": {"imposters": 2, "timer": 3, "points": CUSTOM}})
+    response = send(player, body)
+    # Impostor 0 outlived two civilians and stayed hidden; impostor 3 outlived none.
+    assert response.json() == {"points": [7, 0, 0, 0, 0], "winner": "imposters"}
+    game = Game.objects.get()
+    assert (game.settings["timer"], game.settings["points"], game.settings["hints"]) == (3, CUSTOM, True)
+
+    # A later round that sends other settings is scored by the game's.
+    later = next_round(body)
+    later["game"] = {**body["game"], "settings": {"imposters": 2}}
+    assert send(player, later).json()["points"] == [7, 0, 0, 0, 0]
+    assert Game.objects.get().settings["points"] == CUSTOM
+
+
+def test_a_wrong_setting_is_named(player: APIClient, word: Word) -> None:
+    response = send(player, payload(word, game={"settings": {"points": {"hit": 9}}}))
+    assert response.status_code == 400
+    assert response.json()["extra"] == {"field": "points.hit"}
+    assert counts() == [0] * 6
+
+
+def test_a_round_queued_with_hints_on_is_stored(player: APIClient, word: Word) -> None:
+    body = payload(word)
+    body["game"] = {"key": body["game"]["key"], "players": list(NAMES), "hints_on": False}
+    response = send(player, body)
+    assert (response.status_code, response.json()["points"]) == (200, [6, 2, 2, 0, 2])
+    settings = Game.objects.get().settings
+    assert (settings["imposters"], settings["hints"], settings["timer"]) == (2, False, None)
+
+
+START = "/api/games/"
+
+
+def start(client: APIClient, **changes: Any) -> Any:
+    return client.post(START, {"key": str(uuid.uuid4()), "game": "guess", "settings": {}, **changes}, format="json")
+
+
+@pytest.mark.parametrize("game", ["guess", "trio"])
+def test_a_game_of_guess_or_trio_is_stored_once(user: User, player: APIClient, game: str) -> None:
+    key = str(uuid.uuid4())
+    response = start(player, key=key, game=game, settings={"seconds": 120})
+    assert response.status_code == 201, response.json()
+    body = response.json()
+    assert (body["key"], body["game"], body["settings"]["seconds"]) == (key, game, 120)
+    stored = Game.objects.get()
+    assert (stored.game, stored.host, stored.mode, stored.settings) == (game, user, "single_phone", body["settings"])
+
+    again = start(player, key=key, game=game, settings={"seconds": 30})
+    assert (again.status_code, again.json()) == (200, body)
+    assert Game.objects.count() == 1
+    assert not GamePlayer.objects.exists()
+
+    assert finish(player, key).status_code == 204
+    assert Game.objects.get().finished_at is not None
+
+
+def test_trio_settings_are_completed(player: APIClient) -> None:
+    settings = start(player, game="trio", settings={"coins": {"words": [2, 4, 6]}}).json()["settings"]
+    assert settings == {
+        "seconds": 90, "betting": True, "coins": {"start": 9, "words": [2, 4, 6], "bonus": 3, "maxStake": 10},
+    }  # fmt: skip
+    assert start(player, game="guess").json()["settings"]["points"] == {"hit": 1, "forbidden": -1, "skip": 0}
+
+
+def test_a_key_that_is_taken_reveals_nothing(player: APIClient, word: Word) -> None:
+    refused = {"message": "Ovu igru nije moguće spremiti.", "extra": {}}
+    theirs = start(client_of(make_user("g2"))).json()["key"]
+    response = start(player, key=theirs)
+    assert (response.status_code, response.json()) == (400, refused)
+
+    mine = start(player).json()["key"]  # a game of Pogađaj
+    response = start(player, key=mine, game="trio")
+    assert (response.status_code, response.json()) == (400, refused)
+    uljez = payload(word)
+    send(player, uljez)
+    response = start(player, key=uljez["game"]["key"])
+    assert (response.status_code, response.json()) == (400, refused)
+    # Nor can a round of Uljez go into a game of Pogađaj.
+    response = send(player, {**uljez, "game": {**uljez["game"], "key": mine}, "round": next_round(uljez)["round"]})
+    assert (response.status_code, response.json()) == (400, REFUSED)
+    assert Game.objects.count() == 3
+
+
+@pytest.mark.parametrize(
+    ("changes", "field"),
+    [
+        ({"settings": {"seconds": 20}}, "seconds"),
+        ({"settings": {"points": {"forbidden": 2}}}, "points.forbidden"),
+        ({"game": "trio", "settings": {"coins": {"maxStake": 51}}}, "coins.maxStake"),
+    ],
+)
+def test_a_wrong_setting_of_a_new_game_is_named(player: APIClient, changes: dict[str, Any], field: str) -> None:
+    response = start(player, **changes)
+    assert (response.status_code, response.json()["extra"]) == (400, {"field": field})
+    assert not Game.objects.exists()
+
+
+@pytest.mark.parametrize("changes", [{"game": "imposter"}, {"game": "chess"}, {"key": "nope"}, {"settings": [1]}])
+def test_bad_new_games_are_refused(player: APIClient, changes: dict[str, Any]) -> None:
+    assert start(player, **changes).status_code == 400
+    assert not Game.objects.exists()
+
+
+def test_starting_a_game_needs_a_sign_in() -> None:
+    assert start(APIClient()).status_code == 403
+    assert not Game.objects.exists()

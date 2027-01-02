@@ -4,9 +4,10 @@ import { Leaderboard } from "@/components/screens/board"
 import { Clock } from "@/components/screens/discuss"
 import { Stepper } from "@/components/settings"
 import type { Card } from "@/lib/api"
+import type { GuessPoints } from "@/lib/game-settings"
 import { plural } from "@/lib/plural"
 import {
-  type Outcome, POINTS, type TeamAction, type TeamGame, type Turn, leadingTeams, nextOutcome, onTurn, remainingMs, teamName, turnPoints,
+  type Outcome, type TeamAction, type TeamGame, type Turn, leadingTeams, nextOutcome, onTurn, remainingMs, teamName, turnPoints,
 } from "@/lib/teams"
 import { useTapGuard } from "@/lib/tap-guard"
 import { useWakeLock } from "@/lib/wake-lock"
@@ -151,13 +152,13 @@ export function TurnBar({ running, left, score, dispatch, unit = POINTS_UNIT }: 
   )
 }
 
-/** The turn: the clock, the card on the screen and the points so far. */
-export function TurnScreen({ game, turn, dispatch, error, busy, onRetry }: Props & Supply & { turn: Turn }) {
+/** The turn: the clock, the card on the screen and the points so far, each outcome worth what `points` says. */
+export function TurnScreen({ game, turn, dispatch, error, busy, onRetry, points }: Props & Supply & { turn: Turn; points: GuessPoints }) {
   const { running, left } = useTurnClock(game, turn, dispatch)
   const card = game.deck[0]
   return (
     <section className="s time tturn">
-      <TurnBar running={running} left={left} score={turnPoints(turn)} dispatch={dispatch} />
+      <TurnBar running={running} left={left} score={turnPoints(turn, points)} dispatch={dispatch} />
       {!running ? (
         <div className="mid"><h2>Pauza</h2></div>
       ) : card ? (
@@ -181,10 +182,10 @@ export const OUTCOMES: Record<Outcome, string> = { hit: "Pogođeno", forbidden: 
  * After a turn: every word with its outcome, which a tap changes, and then what the game adds (`children`).
  * `total` is what the turn brings the team on turn; `worth` and `describe` what a word brings and what is said of it.
  */
-export function ReviewScreen({ game, turn, dispatch, unit = POINTS_UNIT, total = turnPoints(turn), worth = (o) => POINTS[o], describe = (o) => OUTCOMES[o], children }: Props & {
+export function ReviewScreen({ game, turn, dispatch, unit = POINTS_UNIT, total, worth, describe = (o) => OUTCOMES[o], children }: Props & {
   turn: Turn
-  total?: number
-  worth?: (outcome: Outcome, index: number) => number
+  total: number
+  worth: (outcome: Outcome, index: number) => number
   describe?: (outcome: Outcome, index: number) => string
   children?: ReactNode
 }) {

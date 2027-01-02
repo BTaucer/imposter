@@ -3,12 +3,16 @@
  * (room-socket.ts) says when to ask; while it is down, the client polls. See docs/online.md.
  */
 import { ApiError, NETWORK_ERROR } from "./api"
+import { type ImposterSettings, complete } from "./game-settings"
 import type { Ballot, Winner } from "./scoring"
 
 export type Phase = "roles" | "discuss" | "vote" | "result" | "guess" | "board"
 export type Member = { id: number; name: string; color: number; is_host: boolean; away: boolean }
 export type JoinRequest = { id: number; name: string; avatar_url: string }
-export type Settings = { imposters: number; hints_on: boolean; categories: number[] }
+/** What the room plays with: the settings of Uljez (docs/game-settings.md), complete as the server sends them. */
+export type Settings = ImposterSettings
+/** The room's settings as the server sends them, and the chosen categories, kept with them or beside them. */
+export type RoomSettings = Partial<Settings> & { categories?: number[] }
 /** A player of the game; `member` is null once they have left the room. */
 export type Standing = { id: number; member: number | null; name: string; color: number; points: number }
 
@@ -23,6 +27,8 @@ export type RoomRound = {
   voted: number[]
   out: number[]
   ballot: number
+  /** Minutes of each discussion, or null without a time limit; taken from the settings when the round started. */
+  timer?: number | null
   discussion_ms: number
   discussion_since: string | null
   last_ballot: { out: number; was_imposter: boolean; counts: { seat: number; votes: number }[]; tied: number[] } | null
@@ -49,9 +55,12 @@ export type Room = {
   host: { name: string; away: boolean }
   members: Member[]
   requests: JoinRequest[]
-  settings: Settings | null
+  settings: RoomSettings | null
+  /** The chosen categories, when the server does not keep them in `settings`; null for someone still waiting. */
+  categories?: number[] | null
   last_game: { players: Standing[] } | null
-  game: { key: string; rounds: number; players: Standing[] } | null
+  /** `settings` is the snapshot the game was started with, when the server sends it. */
+  game: { key: string; rounds: number; players: Standing[]; settings?: Partial<Settings> } | null
   round: RoomRound | null
 }
 
@@ -232,6 +241,29 @@ export function createRoomClient({ get, post, visible, forbidden }: Deps) {
 }
 
 export type RoomClient = ReturnType<typeof createRoomClient>
+
+/** The room's settings with the defaults filled in, and its chosen categories. */
+export function roomSettings(room: Pick<Room, "settings" | "categories">): { settings: Settings; categories: number[] } {
+  const given = room.settings ?? {}
+  // A server from before the settings had their own names.
+  const old = given as { hints_on?: boolean }
+  const settings = complete("imposter", { ...given, hints: given.hints ?? old.hints_on })
+  return { settings, categories: given.categories ?? room.categories ?? [] }
+}
+
+/** What the round being played is scored and timed with: the game's own settings, or else the room's. */
+export const playedSettings = (room: Pick<Room, "settings" | "categories" | "game">): Settings =>
+  room.game?.settings ? complete("imposter", room.game.settings) : roomSettings(room).settings
+
+/** The body of the settings command: Uljez's settings and the categories. */
+export const settingsCommand = (settings: Settings, categories: number[]) => ({ settings, categories })
+
+/** The time limit of a round's discussion in minutes: the round's own, or else the game's or the room's. */
+export const roundTimer = (room: Pick<Room, "settings" | "categories" | "game">, round: Pick<RoomRound, "timer">) =>
+  round.timer !== undefined ? round.timer : playedSettings(room).timer
+
+/** Discussion time left with a time limit of `timer` minutes, or null without one. */
+export const discussionLeftMs = (timer: number | null, elapsed: number) => (timer === null ? null : Math.max(0, timer * 60_000 - elapsed))
 
 /** Discussion time so far; `skew` corrects this phone's clock. */
 export function discussionMs(round: Pick<RoomRound, "discussion_ms" | "discussion_since">, now: number, skew: number): number {

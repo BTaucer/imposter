@@ -12,7 +12,7 @@ pytestmark = pytest.mark.django_db
 
 ROUND_KEYS = {
     "key", "number", "phase", "players", "me", "ready", "voted", "out", "ballot",
-    "discussion_ms", "discussion_since", "last_ballot", "judge", "result",
+    "timer", "discussion_ms", "discussion_since", "last_ballot", "judge", "result",
 }  # fmt: skip
 
 
@@ -46,10 +46,11 @@ def check(table: Table, imposters: list[int], outsiders: dict[str, Phone]) -> No
     assert declined is None
     assert waiting["me"]["status"] == "pending"
     assert set(waiting) == {
-        "version", "server_now", "code", "me", "host", "members", "requests", "settings", "last_game", "game", "round",
+        "version", "server_now", "code", "me", "host", "members", "requests", "settings", "categories", "last_game",
+        "game", "round",
     }  # fmt: skip
     assert waiting["members"] == [] and waiting["requests"] == []
-    assert [waiting[k] for k in ("settings", "last_game", "game", "round")] == [None] * 4
+    assert [waiting[k] for k in ("settings", "categories", "last_game", "game", "round")] == [None] * 5
     assert set(waiting["host"]) == {"name", "away"}
 
     for phone in (*table.phones, *outsiders.values()):

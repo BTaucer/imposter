@@ -112,7 +112,7 @@ def test_delete_a_user_with_their_games_and_sessions(api: APIClient, boss: User)
     word = make_word(Category.objects.create(name="Test"), "Kruh")
     WordDraw.objects.create(user=ana, word=word)
     play(client, word)
-    assert Game.objects.filter(owner=ana).exists()
+    assert Game.objects.filter(host=ana).exists()
 
     response = api.delete(f"{USERS}{boss.pk}/")
     assert response.status_code == 400

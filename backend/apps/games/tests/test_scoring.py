@@ -90,3 +90,40 @@ def test_what_an_earlier_version_sent_with_a_vote_is_ignored() -> None:
 def test_impossible_rounds_are_refused(data: dict[str, Any]) -> None:
     with pytest.raises(ApplicationError):
         score_round(**data)
+
+
+def test_the_defaults_are_the_points_of_scoring_md() -> None:
+    defaults = {"hit": 1, "first": 1, "allCaught": 1, "civilOut": 2, "hidden": 2, "word": 2}
+    for case in CASES:
+        data = {key: case[key] for key in ("players", "imposters", "ballots", "guessed")}
+        assert score_round(**data, points=defaults) == score_round(**data)
+
+
+CUSTOM = {"hit": 3, "first": 2, "allCaught": 5, "civilOut": 1, "hidden": 4, "word": 5}
+
+
+@pytest.mark.parametrize(
+    ("data", "points"),
+    [
+        # Caught at once: the civilians who voted for 0 get hit + first + allCaught; 0 guesses the word.
+        pytest.param(one(guessed=True), [5, 10, 10, 10], id="caught and guessed"),
+        pytest.param(one(), [0, 10, 10, 10], id="caught, not guessed"),
+        # A civilian goes first: the impostor earns civilOut, then is caught; only seat 1 hit at once.
+        pytest.param(
+            one(ballots=[MISSED, ballot(0, (0, 2), (2, 0), (3, 0))]), [1, 10, 8, 8], id="survives one ballot"
+        ),
+        # Civilians 2, 3 and 4 voted for impostor 0 at once; an impostor put out earns nothing.
+        pytest.param(two(), [0, 0, 10, 10, 10], id="two caught"),
+        # Nobody caught: the impostor earns civilOut twice and hidden; seat 1 hit in the first ballot.
+        pytest.param(
+            one(ballots=[MISSED, ballot(2, (0, 2), (2, 3), (3, 2))], guessed=None), [6, 5, 0, 0], id="hidden"
+        ),
+    ],
+)
+def test_custom_points(data: dict[str, Any], points: list[int]) -> None:
+    assert score_round(**data, points=CUSTOM).points == points
+
+
+def test_a_partial_table_keeps_the_other_defaults() -> None:
+    assert score_round(**one(guessed=True), points={"word": 0}).points == [0, 3, 3, 3]
+    assert score_round(**one(guessed=True), points={"hit": 0, "first": 0, "allCaught": 0}).points == [2, 0, 0, 0]

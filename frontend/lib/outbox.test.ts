@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError, type RoundRecord, api } from "./api"
-import { MAX_ITEMS, flush, queueFinish, queueRound, setOwner } from "./outbox"
+import { DEFAULTS } from "./game-settings"
+import { MAX_ITEMS, flush, queueFinish, queueGame, queueRound, setOwner } from "./outbox"
 
 const stored = new Map<string, string>()
 const sent: string[] = []
@@ -9,7 +10,7 @@ let signedIn: string | null
 let failures: Record<string, number>
 
 const record = (round: string): RoundRecord => ({
-  game: { key: "g", players: ["a", "b", "c"], hints_on: true },
+  game: { key: "g", players: ["a", "b", "c"], settings: DEFAULTS.imposter },
   round: { key: round, number: 1, word: 1, imposters: [0], ballots: [], guessed: null },
 })
 const deliver = async (name: string) => {
@@ -29,6 +30,7 @@ beforeEach(() => {
   })
   vi.spyOn(api, "user").mockImplementation(async () => (signedIn ? { name: "", email: signedIn, avatar_url: "", role: "basic" } : null))
   vi.spyOn(api, "recordRound").mockImplementation((r) => deliver(r.round.key))
+  vi.spyOn(api, "recordGame").mockImplementation((g) => deliver(`${g.game} ${g.key}`))
   vi.spyOn(api, "finishGame").mockImplementation((key) => deliver(`finish ${key}`))
 })
 afterEach(async () => {
@@ -110,5 +112,19 @@ describe("outbox", () => {
     expect(waiting()).toBe(1)
     for (let i = 1; i <= MAX_ITEMS + 5; i++) queueRound(record(`r${i}`))
     expect(waiting()).toBe(MAX_ITEMS)
+  })
+
+  it("sends a team game when it starts, then its finish, and each game once", async () => {
+    failures = { "guess g1": 0 }
+    setOwner("a@x")
+    queueGame({ key: "g1", game: "guess", settings: DEFAULTS.guess })
+    queueGame({ key: "g1", game: "guess", settings: DEFAULTS.guess })
+    queueFinish("g1")
+    await flush()
+    expect(waiting()).toBe(2)
+    failures = {}
+    queueGame({ key: "g2", game: "trio", settings: DEFAULTS.trio })
+    await flush()
+    expect(sent).toEqual(["guess g1", "finish g1", "trio g2"])
   })
 })

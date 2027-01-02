@@ -1768,3 +1768,12 @@ dialog:has(.a-dialog) h2 {
 .a-options .a-option-note.bad {
   color: var(--a-danger);
 }
+
+/* A setting that differs from the default. */
+.a-dl div.a-changed dt {
+  color: var(--a-ink);
+}
+
+.a-dl div.a-changed dd {
+  color: var(--a-accent);
+}

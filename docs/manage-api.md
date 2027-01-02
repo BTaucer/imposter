@@ -28,10 +28,12 @@ Methods of a Sveta Trojka word: `explain` (Objasni), `draw` (Nacrtaj), `act` (Po
             "without_hint": 0, "without_forbidden": 0,
             "trio_cards": {"total": 0, "active": 0}},
   "draws": {"total": 0, "period": 0, "by_game": {"imposter": 0, "guess": 0, "trio": 0}},
+  "games": {"imposter": 0, "guess": 0, "trio": 0},
   "imposter": {"games": 0, "rounds": 0, "online_rounds": 0, "civilian_wins": 0, "imposter_wins": 0},
   "rooms": {"open": 0, "playing": 0, "members": 0},
   "feedback": {"up": 0, "down": 0},
   "per_day": [{"date": "2027-01-01", "draws": {"imposter": 0, "guess": 0, "trio": 0},
+               "games": {"imposter": 0, "guess": 0, "trio": 0},
                "rounds": 0, "new_users": 0, "active_users": 0}],
   "top_words": [{"id": 0, "text": "", "category": "", "draws": 0}],
   "worst_words": [{"id": 0, "text": "", "category": "", "up": 0, "down": 0}]
@@ -41,7 +43,8 @@ Methods of a Sveta Trojka word: `explain` (Objasni), `draw` (Nacrtaj), `act` (Po
 - A draw is one word drawn by its player: an online round counts once (its host's), a Sveta Trojka card three times. This holds for `draws`, `per_day.draws`, `top_words` and the `draws` of words and users.
 - `users.active` and `per_day.active_users`: users who got a word in the period, online players included. `users.new`: accounts created in it. `users.signed_in`: users with an unexpired session.
 - `words.without_hint` / `without_forbidden`: active words that Uljez / Pogađaj with forbidden words cannot use (no Initial hint / fewer than 5 Initial forbidden words).
-- `draws.period` and `by_game`, `imposter.*` and `feedback` are over the period; `rooms` is now: `open` and `playing` are as in the room list (a playing room is not counted as open), `members` are those accepted in open rooms. `trio_cards.active` counts cards marked active.
+- `games` and `per_day.games`: games started in the period, by game (a game of Pogađaj or Sveta Trojka is stored when it starts, one of Uljez with its first round). `imposter.games` is the same as `games.imposter`.
+- `draws.period` and `by_game`, `games`, `imposter.*` and `feedback` are over the period; `rooms` is now: `open` and `playing` are as in the room list (a playing room is not counted as open), `members` are those accepted in open rooms. `trio_cards.active` counts cards marked active.
 - `per_day` has one entry for every day of the period, oldest first. `top_words`: 10 most drawn in the period. `worst_words`: 10 with the most `down` ratings in the period.
 
 ## Categories (not paginated)
@@ -89,7 +92,7 @@ It is drawn only while it and all its words are active.
 ## Users
 
 - `GET users/?role=&active=true|false&q=&page=` → results `[{"id", "email", "name", "avatar_url", "role", "is_active", "last_login", "created_at", "sessions", "draws"}]`, newest first. `q` searches e-mail and name; `sessions` counts unexpired ones.
-- `GET users/<id>/` → the same plus `{"games": n, "draws_by_game": {"imposter", "guess", "trio"}}`. `games`: the stored games they own, which go when they are deleted.
+- `GET users/<id>/` → the same plus `{"games": n, "draws_by_game": {"imposter", "guess", "trio"}}`. `games`: the stored games they started (`host`), which go when they are deleted.
 - `PATCH users/<id>/` `{"role"?, "is_active"?}` → the user. Deactivating ends their sessions. An admin cannot demote or deactivate themself (`400`).
 - `DELETE users/<id>/` → `204`; not oneself (`400`). Deletes the games they entered.
 - `POST users/<id>/sign-out/` → `{"ended": n}`: ends all their sessions.
@@ -101,13 +104,15 @@ It is drawn only while it and all its words are active.
 
 ## Online rooms (Uljez)
 
-- `GET rooms/?status=open|playing|closed&q=&page=` → results `[{"id", "code", "status", "host": {"id", "email", "name"} | null, "members": [{"name", "status", "away"}], "rounds", "created_at", "changed_at", "closed_at"}]`, newest first. `status`: `closed`, `playing` (open with a round in `live`), or `open`. `q` searches the code and the host's e-mail. `rounds`: finished rounds of its games.
+- `GET rooms/?status=open|playing|closed&q=&page=` → results `[{"id", "code", "status", "host": {"id", "email", "name"} | null, "settings", "members": [{"name", "status", "away"}], "rounds", "created_at", "changed_at", "closed_at"}]`, newest first. `settings`: the room's Uljez settings for the next round, complete (see [game-settings.md](game-settings.md)). `status`: `closed`, `playing` (open with a round in `live`), or `open`. `q` searches the code and the host's e-mail. `rounds`: finished rounds of its games.
 - `POST rooms/<id>/close/` → the room: closes an open room the way an idle room is closed. A closed one is a `400`.
 
-## Stored games (Uljez)
+## Stored games
 
-- `GET games/?mode=single_phone|online&q=&page=` → results `[{"id", "created_at", "finished_at", "mode", "hints_on", "owner": {"id", "email", "name"}, "players": ["..."], "rounds"}]`, newest first. `q` searches the owner's e-mail and the player names.
-- `GET games/<id>/` → the same plus `"totals": [{"name", "points"}]` (best first) and `"rounds": [{"number", "word": "...", "winner": "civilians|imposters", "word_guessed", "imposters": ["..."], "points": [{"name", "points"}], "ballots": [{"number", "votes": [{"voter", "for", "also": []}], "out": "..."}]}]`.
+Every game of every kind, see [game-settings.md](game-settings.md).
+
+- `GET games/?game=imposter|guess|trio&mode=single_phone|online&q=&page=` → results `[{"id", "created_at", "finished_at", "game", "mode", "settings", "host": {"id", "email", "name"}, "players": ["..."], "rounds"}]`, newest first. `settings`: the game's complete settings, as it was started. `players` is `[]` and `rounds` `0` for Pogađaj and Sveta Trojka, which store no players or rounds. `q` searches the host's e-mail and the player names.
+- `GET games/<id>/` → the same plus `"totals": [{"name", "points"}]` (best first) and `"rounds": [{"number", "word": "...", "winner": "civilians|imposters", "word_guessed", "imposters": ["..."], "points": [{"name", "points"}], "ballots": [{"number", "votes": [{"voter", "for", "also": []}], "out": "..."}]}]` (both empty for Pogađaj and Sveta Trojka).
 - `DELETE games/<id>/` → `204`.
 - A vote has one target, so `also` is always empty; it is kept for the format.
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { CHECK, Icon } from "@/components/icons"
 import { Pawn } from "@/components/pawn"
 import { RulesButton } from "@/components/rules"
@@ -9,7 +9,7 @@ import { SecretCard } from "@/components/secret-card"
 import { SkipButton } from "@/components/skip"
 import { WordFeedback } from "@/components/word-feedback"
 import type { Feedback } from "@/lib/game"
-import { type Member, type Room, type RoomClient, type RoomRound, discussionMs, outcomeUnseen } from "@/lib/room"
+import { type Member, type Room, type RoomClient, type RoomRound, discussionLeftMs, discussionMs, outcomeUnseen, playedSettings, roundTimer } from "@/lib/room"
 import { RemoveModal } from "./lobby"
 import { Tap } from "./tap"
 
@@ -140,12 +140,22 @@ function Discuss({ room, round, client, busy, skew }: Props & { skew: number }) 
     const id = setInterval(() => setNow(Date.now()), 250)
     return () => clearInterval(id)
   }, [])
+  const elapsed = discussionMs(round, now, skew)
+  const left = discussionLeftMs(roundTimer(room, round), elapsed)
+  const timeUp = left === 0
+  const wasUp = useRef(timeUp)
+  useEffect(() => {
+    if (timeUp && !wasUp.current) navigator.vibrate?.([200, 100, 200])
+    wasUp.current = timeUp
+  }, [timeUp])
   if (peeking && round.me) return <Peek round={round} onClose={() => setPeeking(false)} />
   return (
     <section className="s time">
       <div className="scr">
         <div className="mid w">
-          <Clock seconds={Math.floor(discussionMs(round, now, skew) / 1000)} />
+          {/* Rounded up with a time limit, so that 0:00 shows only once the time is really up. */}
+          <Clock seconds={left === null ? Math.floor(elapsed / 1000) : Math.ceil(left / 1000)} />
+          {timeUp && <h2 role="alert">Vrijeme je isteklo!</h2>}
           {!round.me && <p>Igraš od sljedeće runde.</p>}
           {round.me && round.out.includes(round.me.seat) && <p>Ne glasaš, samo pratiš.</p>}
           <h2>Još u igri</h2>
@@ -218,7 +228,7 @@ function Result({ room, round, client, busy, onSeen }: Props & { onSeen?: () => 
     ...(ballot.tied.length > 1 ? ["Izjednačeno, odlučio je slučaj."] : []),
     !onSeen ? (caught ? "Bravo! Runda ide dalje." : "Pogrešno. Runda ide dalje.")
       : caught ? "Time su uhvaćeni svi uljezi." : "Pogrešno, a ostalo je premalo civila za pobjedu.",
-    ...(!onSeen && caught && round.me?.seat === ballot.out ? [`Ne govori riječ${room.settings?.hints_on ? " ni hint" : ""}.`] : []),
+    ...(!onSeen && caught && round.me?.seat === ballot.out ? [`Ne govori riječ${playedSettings(room).hints ? " ni hint" : ""}.`] : []),
   ]
   return (
     <Outcome accused={accused} caught={caught} messages={messages} players={round.players} counts={counts}>
@@ -316,7 +326,7 @@ function Board({ room, round, client, busy }: Props) {
             />
           )}
           {!skipped ? (
-            <RoundReport players={players} imposters={imposters} ballots={ballots} guessed={guessed} />
+            <RoundReport players={players} imposters={imposters} ballots={ballots} guessed={guessed} points={playedSettings(room).points} />
           ) : (
             ballots.length > 0 && <VotesReport players={players} ballots={ballots} />
           )}

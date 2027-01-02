@@ -30,8 +30,9 @@ def test_rooms_show_no_secrets(api: APIClient, table: Table, category: Category)
     assert body["count"] == 2
     playing = next(row for row in body["results"] if row["code"] == table.code)
     assert set(playing) == {
-        "id", "code", "status", "host", "members", "rounds", "created_at", "changed_at", "closed_at",
+        "id", "code", "status", "host", "settings", "members", "rounds", "created_at", "changed_at", "closed_at",
     }
+    assert playing["settings"]["imposters"] == 1 and playing["settings"]["points"]["hit"] == 1
     assert playing["status"] == "playing"
     assert playing["host"]["email"] == "p0@example.com"
     assert [m["name"] for m in playing["members"]] == ["p0", "p1", "p2", "p3", "p4"]
@@ -69,13 +70,15 @@ def test_game_list_without_n_plus_one(api: APIClient, django_assert_max_num_quer
     for i in range(4):
         user = make_user(f"u{i}")
         play(client_of(user), drawn_word(user, f"w{i}"), rounds=2)
-    Game.objects.filter(owner__google_id="u0").update(mode=Game.Mode.ONLINE)
+    Game.objects.filter(host__google_id="u0").update(mode=Game.Mode.ONLINE)
     with django_assert_max_num_queries(8):  # session, user, count, rows, players, saving the session
         body = api.get(GAMES).json()
     assert body["count"] == 4
     row = body["results"][0]
-    assert set(row) == {"id", "created_at", "finished_at", "mode", "hints_on", "owner", "players", "rounds"}
-    assert (row["owner"]["email"], row["players"], row["rounds"]) == (
+    assert set(row) == {"id", "created_at", "finished_at", "game", "mode", "settings", "host", "players", "rounds"}
+    assert (row["game"], row["settings"]["imposters"], row["host"]["email"], row["players"], row["rounds"]) == (
+        "imposter",
+        2,
         "u3@example.com",
         ["Ana", "Bruno", "Cvita", "Dino", "Ema"],
         2,

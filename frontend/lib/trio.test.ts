@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { onTurn } from "./teams"
 import { type Trio, type TrioAction, betResults, drawnCaptain, forgetTrio, hitsOf, initialTrio, loadTrio, methods, saveTrio, trioReducer } from "./trio"
-import { START_COINS } from "./trio-rules"
+import { DEFAULT_COINS } from "./trio-rules"
+
+const START_COINS = DEFAULT_COINS.start
 
 const METHODS = ["draw", "explain", "act"] as const
 /** Cards of three words, each word's id ten times the card's and more. */
@@ -165,4 +167,35 @@ it("keeps only teams and settings of an old game, or one saved in another shape,
   forgetTrio()
   expect(loadTrio()).toMatchObject({ screen: "setup", turns: 0, cards: [] })
   expect(loadTrio().teams.every((t) => t.points === 0)).toBe(true)
+})
+
+it("pays, starts and limits the bets with the game's coins, set in the setup only", () => {
+  const coins = { start: 5, words: [2, 0, 4], bonus: 10, maxStake: 2 }
+  let g = run(threeTeams, { type: "setCoins", coins: { start: 5, words: [2, 0, 99] } }, { type: "setCoins", coins: { bonus: 10, maxStake: 2 } })
+  expect(g.coins).toEqual({ ...coins, words: [2, 0, 10] })
+  g = run(g, { type: "setCoins", coins: { words: [2, 0, 4] } })
+  expect(g.coins).toEqual(coins)
+  const g0 = ready(g)
+  expect(run(g0, { type: "setCoins", coins: { start: 1 } })).toBe(g0)
+  expect(g0.teams.map((t) => t.points)).toEqual([5, 5, 5])
+  const [a] = others(g0)
+  const played = turnOf(g0, [true, true, true], [[a, 3, 5]])
+  expect(played.bets[a]).toEqual({ guess: 3, stake: 2 })
+  const next = run(played, { type: "confirm" })
+  expect(next.teams[onTurn(g0).team].points).toBe(5 + 2 + 0 + 4 + 10)
+  expect(next.teams[a].points).toBe(5 + 2)
+  expect(run(next, { type: "finish" }, { type: "reset" }, { type: "resetCoins" }).coins).toEqual(DEFAULT_COINS)
+})
+
+it("keeps the seconds of a turn within its own range", () => {
+  expect(run(initialTrio, { type: "setSeconds", seconds: 300 }).seconds).toBe(300)
+  expect(run(initialTrio, { type: "setSeconds", seconds: 999 }).seconds).toBe(300)
+})
+
+it("plays a game saved before the coins were a setting with the defaults", () => {
+  const { coins: _, ...old } = ready()
+  stored.set("trio-v1", JSON.stringify({ savedAt: Date.now(), game: old }))
+  expect(loadTrio()).toMatchObject({ screen: "ready", coins: DEFAULT_COINS })
+  saveTrio(run(initialTrio, { type: "setCoins", coins: { start: 20 } }))
+  expect(loadTrio().coins.start).toBe(20)
 })

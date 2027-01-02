@@ -14,10 +14,10 @@ def game_list_all() -> QuerySet[Game]:
 
 
 def game_list(*, user: User | None) -> QuerySet[Game]:
-    """The games the user owns."""
+    """The games the user started."""
     if user is None or not user.is_active:
         return Game.objects.none()
-    return game_list_all().filter(owner=user)
+    return game_list_all().filter(host=user)
 
 
 def game_get(*, user: User, key: UUID, for_update: bool = False) -> Game:
@@ -58,11 +58,11 @@ def vote_list_all() -> QuerySet[Vote]:
 
 
 def game_list_all_with_counts() -> QuerySet[Game]:
-    """Every game with its owner, its players by seat and `round_count`. For the admin."""
+    """Every game with its host, its players by seat and `round_count`. For the admin."""
     rounds = round_list_all().filter(game=OuterRef("pk")).order_by().values("game").annotate(n=Count("pk"))
     return (
         game_list_all()
-        .select_related("owner")
+        .select_related("host")
         .prefetch_related(Prefetch("players", queryset=game_player_list_all().order_by("seat")))
         .annotate(round_count=Coalesce(Subquery(rounds.values("n"), output_field=IntegerField()), 0))
     )
@@ -92,7 +92,7 @@ def game_list_all_with_history() -> QuerySet[Game]:
     )
     return (
         game_list_all()
-        .select_related("owner")
+        .select_related("host")
         .prefetch_related(
             Prefetch("players", queryset=players.order_by("seat")),
             Prefetch("rounds", queryset=rounds),

@@ -30,7 +30,13 @@ def test_create_and_join(category: Category) -> None:
     assert re.fullmatch(r"\d{4}", state["code"])
     assert state["me"] == {"member": state["members"][0]["id"], "status": "accepted", "is_host": True}
     assert state["members"][0] | {"id": 0} == {"id": 0, "name": "Ana", "color": 0, "is_host": True, "away": False}
-    assert state["settings"]["imposters"] == 1 and len(state["settings"]["categories"]) == 2
+    assert state["settings"] == {
+        "imposters": 1,
+        "hints": True,
+        "timer": None,
+        "points": {"hit": 1, "first": 1, "allCaught": 1, "civilOut": 2, "hidden": 2, "word": 2},
+    }
+    assert len(state["categories"]) == 2
     assert host.do(body={"name": "Ana"})["code"] == state["code"]  # a second tap
     assert Room.objects.count() == 1
 

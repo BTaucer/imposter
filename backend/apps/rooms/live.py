@@ -10,7 +10,10 @@ Players are seats: positions in `players`. It is a JSON object:
     ready                            [seat]
     votes                            {"seat": target} of the ballot in progress
     ballots                          [{"votes": [{"voter", "target"}], "out", "tied"}]
-    discussion_ms, discussion_since  time discussed before, and since when the clock runs
+    timer                            minutes of each discussion, or null: the room's setting at the deal.
+                                     Missing in a round dealt before it existed
+    discussion_ms, discussion_since  time discussed before, and since when the clock runs; with a timer,
+                                     of this discussion only (it starts from 0 after each ballot)
     guessed, winner, points          the outcome; points by seat
     skipped                          the host skipped the round: no winner, no points, not stored.
                                      Missing in a round dealt before it existed

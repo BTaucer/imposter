@@ -456,16 +456,16 @@ button { font: inherit; color: inherit; }
       "name": "games_game",
       "label": "Game",
       "group": "games",
-      "doc": "A whole game (\"partija\"): the same players over several rounds.",
+      "doc": "A whole game (\"partija\") of any kind, with what it was played with. Uljez also keeps its players and rounds in their own tables; Pogađaj and Sveta Trojka store nothing but this row.",
       "columns": [
         {"name": "id", "type": "bigint", "pk": true},
         {"name": "created_at", "type": "timestamp", "default": "now()"},
         {"name": "updated_at", "type": "timestamp", "default": "now()"},
         {"name": "key", "type": "uuid", "unique": true},
-        {"name": "owner_id", "type": "bigint", "fk": {"table": "users_user", "column": "id"}},
-        {"name": "mode", "type": "varchar(12)", "choices": ["single_phone", "online"]},
-        {"name": "hints_on", "type": "boolean"},
-        {"name": "imposter_count", "type": "smallint"},
+        {"name": "game", "type": "varchar(10)", "choices": ["imposter", "guess", "trio"]},
+        {"name": "host_id", "type": "bigint", "note": "Who started it; online, the room's host.", "fk": {"table": "users_user", "column": "id"}},
+        {"name": "mode", "type": "varchar(12)", "note": "Only Uljez is played online.", "choices": ["single_phone", "online"]},
+        {"name": "settings", "type": "json", "note": "The game's complete settings as when it started (docs/game-settings.json)."},
         {"name": "finished_at", "type": "timestamp", "null": true}
       ]
     },
@@ -558,8 +558,7 @@ button { font: inherit; color: inherit; }
         {"name": "version", "type": "integer"},
         {"name": "changed_at", "type": "timestamp", "default": "now()"},
         {"name": "host_away", "type": "boolean", "default": "False"},
-        {"name": "imposter_count", "type": "smallint", "default": "1"},
-        {"name": "hints_on", "type": "boolean", "default": "True"},
+        {"name": "settings", "type": "json", "note": "Complete settings of Uljez for the next round; a game takes a copy."},
         {"name": "game_id", "type": "bigint", "null": true, "fk": {"table": "games_game", "column": "id"}},
         {"name": "last_game_id", "type": "bigint", "null": true, "fk": {"table": "games_game", "column": "id"}},
         {"name": "live", "type": "json", "null": true}

@@ -17,11 +17,13 @@ def refused(model: type, **fields: Any) -> None:
 
 def test_database_constraints() -> None:
     user = make_user()
-    game_fields = {"owner": user, "mode": "online", "hints_on": True, "imposter_count": 1}
+    game_fields = {"game": "imposter", "host": user, "mode": "online", "settings": {}}
     game = Game.objects.create(key=uuid.uuid4(), **game_fields)
     refused(Game, key=game.key, **game_fields)
     refused(Game, key=uuid.uuid4(), **{**game_fields, "mode": "post"})
-    refused(Game, key=uuid.uuid4(), **{**game_fields, "imposter_count": 0})
+    refused(Game, key=uuid.uuid4(), **{**game_fields, "game": "chess"})
+    refused(Game, key=uuid.uuid4(), **{**game_fields, "game": "guess"})  # only Uljez is played online
+    Game.objects.create(key=uuid.uuid4(), **{**game_fields, "game": "trio", "mode": "single_phone"})
 
     a = GamePlayer.objects.create(game=game, seat=0, name="A", user=user)
     b, c = (GamePlayer.objects.create(game=game, seat=seat, name="B") for seat in (1, 2))

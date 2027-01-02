@@ -2,9 +2,10 @@ import type { Dispatch, KeyboardEvent } from "react"
 import { BACK, CLOSE, Icon } from "@/components/icons"
 import { Pawn } from "@/components/pawn"
 import { RulesButton } from "@/components/rules"
-import { CategoryPicker, ImposterSettings, Stepper, TimeLimitSettings } from "@/components/settings"
+import { CategoryPicker, ImposterSettings, PointsSettings, Stepper, TimeLimitSettings, imposterPointRows } from "@/components/settings"
 import type { Category } from "@/lib/api"
 import { type Action, type Game, MAX_PLAYERS, MIN_PLAYERS, defaultName, playerName, selectedCategories } from "@/lib/game"
+import { isDefault } from "@/lib/game-settings"
 
 type Props = {
   game: Game
@@ -86,6 +87,11 @@ export function SetupScreen({ game, dispatch, categories, categoriesFailed, onRe
               minutes={game.minutes}
               onTimed={() => dispatch({ type: "toggleTimed" })}
               onMinutes={(minutes) => dispatch({ type: "setMinutes", minutes })}
+            />
+            <PointsSettings
+              rows={imposterPointRows(game.points, (reason, points) => dispatch({ type: "setPoints", reason, points }))}
+              custom={!isDefault("imposter", game.points, ["points"])}
+              onReset={() => dispatch({ type: "resetPoints" })}
             />
             <RulesButton />
           </div>

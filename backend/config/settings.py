@@ -108,6 +108,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "word_feedback": "120/hour",
         "game_round": "240/hour",
+        "game_start": "240/hour",
         "room_join_minute": "10/min",
         "room_join_hour": "60/hour",
         "room_create": "20/hour",

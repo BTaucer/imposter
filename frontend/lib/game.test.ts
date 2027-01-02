@@ -1,6 +1,6 @@
 import type { Category } from "./api"
 import { describe, expect, it } from "vitest"
-import { type Action, type Game, duplicateName, elapsedMs, initialGame, maxImposters, imposterHint, isScored, newGameKey, nextVoter, pickImposters, reducer, remainingMs, selectedCategories, shownHints } from "./game"
+import { type Action, type Game, duplicateName, elapsedMs, imposterSettings, initialGame, maxImposters, imposterHint, isScored, newGameKey, nextVoter, pickImposters, reducer, remainingMs, selectedCategories, shownHints } from "./game"
 
 const word = { id: 1, category: 1, text: "Pizza", hints: ["okruglo"], round_id: "r1" }
 const play = (game: Game, ...actions: Action[]) => actions.reduce(reducer, game)
@@ -292,5 +292,31 @@ describe("time limit", () => {
     const paused = play(g, { type: "pauseClock", now: 30_000 })
     const next = play(kick(1)(paused), { type: "discuss", now: 60_000 })
     expect(remainingMs(next, next.round!, 60_000)).toBe(120_000)
+  })
+})
+
+describe("points", () => {
+  it("scores the rounds with the game's points, kept within range", () => {
+    const set = (reason: "hidden" | "civilOut", points: number): Action => ({ type: "setPoints", reason, points })
+    const custom = play(withPlayers(5), set("hidden", 5), set("civilOut", 99))
+    expect(custom.points).toMatchObject({ hidden: 5, civilOut: 5 })
+    expect(play(custom, set("hidden", -1)).points.hidden).toBe(0)
+    // Three civilians out: the impostor wins, paid for two of them.
+    const g = play(custom, { type: "startRound", word, imposters: [4], newGame: true }, { type: "discuss", now: 0 })
+    const won = kick(2)(kick(1)(kick(0)(g)))
+    expect(won.round?.winner).toBe("imposters")
+    expect(points(won)).toEqual([0, 0, 0, 0, 5 + 5 + 5])
+  })
+
+  it("goes back to the defaults, and is recorded with the other settings", () => {
+    const g = play(initialGame, { type: "setPoints", reason: "hit", points: 3 }, { type: "toggleTimed" }, { type: "setMinutes", minutes: 4 })
+    expect(imposterSettings(g)).toEqual({ imposters: 1, hints: true, timer: 4, points: { ...initialGame.points, hit: 3 } })
+    expect(play(g, { type: "resetPoints" }).points).toEqual(initialGame.points)
+    expect(imposterSettings(play(g, { type: "toggleTimed" })).timer).toBeNull()
+  })
+
+  it("stays the same for the next game", () => {
+    const g = play(initialGame, { type: "setPoints", reason: "word", points: 0 }, { type: "reset" })
+    expect(g.points.word).toBe(0)
   })
 })

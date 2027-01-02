@@ -39,11 +39,33 @@ export type Stats = {
   imposter: { games: number; rounds: number; online_rounds: number; civilian_wins: number; imposter_wins: number }
   rooms: { open: number; playing: number; members: number }
   feedback: Record<Rating, number>
+  /** Games started in the period, by game. */
+  games: PerGame
   per_day: StatsDay[]
   top_words: { id: number; text: string; category: string; draws: number }[]
   worst_words: { id: number; text: string; category: string; up: number; down: number }[]
 }
-export type StatsDay = { date: string; draws: PerGame; rounds: number; new_users: number; active_users: number }
+export type StatsDay = { date: string; draws: PerGame; games: PerGame; rounds: number; new_users: number; active_users: number }
+
+// What a game was played with, as docs/game-settings.md describes it: a complete snapshot, the defaults filled in.
+
+export type ImposterPoints = { hit: number; first: number; allCaught: number; civilOut: number; hidden: number; word: number }
+export type ImposterSettings = {
+  imposters: number
+  hints: boolean
+  /** Minutes of each discussion, or `null` for no limit. */
+  timer: number | null
+  points: ImposterPoints
+}
+export type GuessSettings = { seconds: number; forbidden: boolean; points: { hit: number; forbidden: number; skip: number } }
+export type TrioSettings = {
+  seconds: number
+  betting: boolean
+  /** `words`: the coins of the 1st, 2nd and 3rd word. */
+  coins: { start: number; words: [number, number, number]; bonus: number; maxStake: number }
+}
+export type SettingsOf = { imposter: ImposterSettings; guess: GuessSettings; trio: TrioSettings }
+export type GameSettings = SettingsOf[GameId]
 
 export type AdminCategory = {
   id: number
@@ -114,19 +136,23 @@ export type AdminRoom = {
   host: Person | null
   members: { name: string; status: string; away: boolean }[]
   rounds: number
+  settings: ImposterSettings
   created_at: string
   changed_at: string
   closed_at: string | null
 }
 
 export type GameMode = "single_phone" | "online"
+/** Any game played, of any kind. `players` and `rounds` are empty/0 for Pogađaj and Sveta Trojka. */
 export type StoredGame = {
   id: number
+  game: GameId
   created_at: string
   finished_at: string | null
   mode: GameMode
-  hints_on: boolean
-  owner: Person
+  /** Who started it (online: the room's host). */
+  host: Person | null
+  settings: GameSettings
   players: string[]
   rounds: number
 }
@@ -140,7 +166,8 @@ export type StoredRound = {
   points: Points[]
   ballots: { number: number; votes: { voter: string; for: string; also: string[] }[]; out: string }[]
 }
-export type StoredGameDetail = StoredGame & { totals: Points[]; rounds: StoredRound[] }
+/** Rounds and totals only for Uljez; empty for the others. */
+export type StoredGameDetail = Omit<StoredGame, "rounds"> & { totals: Points[]; rounds: StoredRound[] }
 
 /** A Sveta Trojka card: three words of its category, in order, worth 1, 2 and 3 coins. */
 export type TrioCard = {

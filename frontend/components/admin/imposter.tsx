@@ -1,17 +1,15 @@
 "use client"
 
-import { ArrowLeft, DoorClosed, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react"
+import { DoorClosed, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react"
 import Link from "next/link"
-import { useParams, useRouter } from "next/navigation"
 import { useState } from "react"
-import { PAGE_SIZE, formatDateTime } from "@/lib/admin"
-import { type AdminRoom, type Feedback, type RoomStatus, type StoredGame, manage } from "@/lib/manage-api"
-import { plural } from "@/lib/plural"
+import { PAGE_SIZE, formatDateTime, settingsSummary } from "@/lib/admin"
+import { type AdminRoom, type Feedback, type RoomStatus, manage } from "@/lib/manage-api"
 import { useAdmin, useFilters, useLoad } from "./hooks"
 import { Badge, Confirm, Empty, FilterSearch, FilterSelect, Filters, PageHead, Pager, PersonLabel, View } from "./ui"
 import { categoryOptions, useCategories } from "./words"
 
-// The pages of Uljez: ratings of words, stored games, online rooms.
+// The pages of Uljez: ratings of words, online rooms. Its stored games are in games.tsx, with the others.
 
 export function FeedbackList() {
   const filters = useFilters()
@@ -95,138 +93,6 @@ export function FeedbackList() {
   )
 }
 
-const MODES = { single_phone: "Jedan mobitel", online: "Online" }
-
-export function GamesList() {
-  const filters = useFilters()
-  const games = useLoad(() => manage.games({ mode: filters.get("mode"), q: filters.get("q"), page: filters.page, page_size: PAGE_SIZE }), filters.key)
-  return (
-    <>
-      <PageHead title="Spremljene igre" lead="Igre Uljeza s najmanje jednom odigranom rundom." />
-      <Filters>
-        <FilterSearch label="Traži vlasnika ili igrača" />
-        <FilterSelect name="mode" label="Način" options={Object.entries(MODES).map(([value, label]) => ({ value, label }))} />
-      </Filters>
-      <View loaded={games}>
-        {(page) =>
-          page.results.length === 0 ? (
-            <Empty>Nema igara.</Empty>
-          ) : (
-            <>
-              <table className="a-table">
-                <thead>
-                  <tr>
-                    <th>Početak</th>
-                    <th>Način</th>
-                    <th>Vlasnik</th>
-                    <th>Igrači</th>
-                    <th className="num">Runde</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {page.results.map((g) => (
-                    <tr key={g.id}>
-                      <td className="a-title-cell">
-                        <Link href={`/admin/uljez/igre/${g.id}`}>{formatDateTime(g.created_at)}</Link>
-                      </td>
-                      <td data-label="Način"><GameMode game={g} /></td>
-                      <td data-label="Vlasnik"><PersonLabel person={g.owner} /></td>
-                      <td data-label="Igrači" className="a-wrap">{g.players.join(", ")}</td>
-                      <td data-label="Runde" className="num">{g.rounds}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <Pager count={page.count} noun={["igra", "igre", "igara"]} />
-            </>
-          )
-        }
-      </View>
-    </>
-  )
-}
-
-const GameMode = ({ game }: { game: StoredGame }) => (
-  <span className="a-counts">
-    <Badge tone={game.mode === "online" ? "accent" : "plain"}>{MODES[game.mode]}</Badge>
-    {game.hints_on && <Badge>s tragovima</Badge>}
-    {!game.finished_at && <Badge tone="warn">nije završena</Badge>}
-  </span>
-)
-
-export function GameDetail() {
-  const id = Number(useParams<{ id: string }>().id)
-  const game = useLoad(() => manage.game(id), String(id))
-  const router = useRouter()
-  const { notify } = useAdmin()
-  const [deleting, setDeleting] = useState(false)
-  return (
-    <>
-      <Link className="a-back" href="/admin/uljez/igre"><ArrowLeft size={18} /> Sve igre</Link>
-      <View loaded={game}>
-        {(g) => (
-          <div className="a-stack">
-            <PageHead
-              title={`Igra ${formatDateTime(g.created_at)}`}
-              lead={<>{g.players.length} {plural(g.players.length, "igrač", "igrača", "igrača")} · {g.rounds.length} {plural(g.rounds.length, "runda", "runde", "rundi")} · vlasnik <PersonLabel person={g.owner} /></>}
-              actions={<button className="a-btn a-ghost a-danger-text" onClick={() => setDeleting(true)}><Trash2 size={18} /> Obriši igru</button>}
-            />
-            <GameMode game={g} />
-            <section className="a-card">
-              <h2>Bodovi</h2>
-              <ol className="a-rank">
-                {g.totals.map((t) => (
-                  <li key={t.name}><span>{t.name}</span><b>{t.points}</b></li>
-                ))}
-              </ol>
-            </section>
-            {g.rounds.map((r) => (
-              <section key={r.number} className="a-card">
-                <div className="a-card-head">
-                  <h2>Runda {r.number}: {r.word}</h2>
-                  <Badge tone={r.winner === "civilians" ? "ok" : "bad"}>{r.winner === "civilians" ? "Pobijedili civili" : "Pobijedili uljezi"}</Badge>
-                </div>
-                <p>
-                  {plural(r.imposters.length, "Uljez", "Uljezi", "Uljezi")}: <b>{r.imposters.join(", ")}</b>
-                  {r.word_guessed !== null && <> · riječ {r.word_guessed ? "pogođena" : "nije pogođena"}</>}
-                </p>
-                {r.ballots.map((b) => (
-                  <div key={b.number} className="a-ballot">
-                    <h3>Glasanje {b.number}{b.out && <> · ispada <b>{b.out}</b></>}</h3>
-                    <ul>
-                      {b.votes.map((v) => (
-                        <li key={v.voter}>
-                          {v.voter} → <b>{v.for || "nitko"}</b>
-                          {v.also.length > 0 && <span className="a-mute"> (i {v.also.join(", ")})</span>}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-                <p className="a-mute a-small">Bodovi: {r.points.map((p) => `${p.name} ${p.points > 0 ? "+" : ""}${p.points}`).join(" · ")}</p>
-              </section>
-            ))}
-            {deleting && (
-              <Confirm
-                title="Obrisati igru?"
-                action="Obriši igru"
-                onClose={() => setDeleting(false)}
-                onConfirm={async () => {
-                  await manage.deleteGame(g.id)
-                  notify("Igra je obrisana.")
-                  router.push("/admin/uljez/igre")
-                }}
-              >
-                <p>Brišu se sve runde i glasanja ove igre; izvlačenja riječi ostaju u statistici.</p>
-              </Confirm>
-            )}
-          </div>
-        )}
-      </View>
-    </>
-  )
-}
-
 const ROOM_STATUS: Record<RoomStatus, { label: string; tone: "accent" | "plain" | "ok" }> = {
   playing: { label: "U igri", tone: "accent" },
   open: { label: "Otvorena", tone: "ok" },
@@ -258,6 +124,7 @@ export function RoomsList() {
                     <th>Stanje</th>
                     <th>Domaćin</th>
                     <th>Igrači</th>
+                    <th>Postavke</th>
                     <th className="num">Runde</th>
                     <th>Zadnja promjena</th>
                     <th><span className="a-sr">Radnje</span></th>
@@ -280,6 +147,7 @@ export function RoomsList() {
                           ))}
                         </span>
                       </td>
+                      <td data-label="Postavke" className="a-wrap a-small">{settingsSummary("imposter", r.settings)}</td>
                       <td data-label="Runde" className="num">{r.rounds}</td>
                       <td data-label="Zadnja promjena">{formatDateTime(r.closed_at ?? r.changed_at)}</td>
                       <td className="a-actions-cell">

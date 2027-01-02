@@ -1,5 +1,6 @@
 import type { DrawnWord } from "./api"
 import { type Game, MAX_PLAYERS, MIN_PLAYERS, type Round, initialGame } from "./game"
+import { complete } from "./game-settings"
 import { queueFinish } from "./outbox"
 
 const KEY = "imposter-v3"
@@ -43,7 +44,8 @@ export function loadGame(): Game | null {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "null")
     const count = saved?.game?.players?.length
     if (!(count >= MIN_PLAYERS && count <= MAX_PLAYERS)) return null
-    const game = upgradeRound({ ...initialGame, ...saved.game })
+    // A game saved before the points were a setting plays with the defaults.
+    const game = upgradeRound({ ...initialGame, ...saved.game, points: complete("imposter", { points: saved.game.points }).points })
     if (Date.now() - saved.savedAt < RESUME_MS) return game
     // Too old to continue: the game is over.
     if (game.key && game.rounds) queueFinish(game.key)

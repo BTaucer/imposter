@@ -80,19 +80,27 @@ The name shown to players is `ALIAS_NAME` in `frontend/lib/games.ts`.
 
 ## Stored games
 
-The server stores every finished round it is sent or has run online, grouped into games. A game keeps who
-entered it (online, who hosted it), **the player names as typed**, whether hints were on and when it ended. A
-round keeps its word, who the impostors were, every ballot (who voted for whom, whom
-they also suspected, who was out), the winner and everyone's points. The server computes
-winner and points itself, by the rules in [docs/scoring.md](docs/scoring.md) (in
-Croatian).
+Every game of every kind is one row of `games.Game`: which game (`imposter`, `guess`, `trio`), who started it
+(`host`; online, who hosted it), its complete `settings` and when it ended. The settings of each game, their
+defaults and allowed values are in [docs/game-settings.md](docs/game-settings.md) and `docs/game-settings.json`;
+the backend's copy is `backend/apps/games/game_settings.json` (the Docker image has only `backend/`), and a test
+keeps the two the same.
 
-- `POST /api/games/rounds/` stores a round; the first one creates its game. Sending the
-  same round again changes nothing.
+A game of Uljez also keeps **the player names as typed** and every finished round it is sent or has run online.
+A round keeps its word, who the impostors were, every ballot (who voted for whom, who was out), the winner and
+everyone's points. The server computes winner and points itself, by the rules in
+[docs/scoring.md](docs/scoring.md) (in Croatian), with the points of the game's settings. Pogađaj and Sveta
+Trojka store only the game row.
+
+- `GET /api/games/settings/` answers `game-settings.json`, without signing in.
+- `POST /api/games/` `{"key", "game": "guess"|"trio", "settings"}` stores the start of a game of Pogađaj or
+  Sveta Trojka and answers the complete settings; the same key again answers the stored game.
+- `POST /api/games/rounds/` stores a round of Uljez; the first one creates its game with
+  `game.settings`. Sending the same round again changes nothing.
 - `POST /api/games/<key>/finish/` marks the game as over.
 
 Admins can read and delete games in the admin under Games. Deleting a user deletes
-the games they entered.
+the games they started.
 
 ## Roles
 

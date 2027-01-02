@@ -4,6 +4,7 @@ import { RulesButton } from "@/components/rules"
 import { WordFeedback } from "@/components/word-feedback"
 import { type Action, type Game, type Round, playerName, shownHints } from "@/lib/game"
 import { plural } from "@/lib/plural"
+import type { ImposterPoints } from "@/lib/game-settings"
 import { type Ballot, type ReasonKey, scoreRound } from "@/lib/scoring"
 
 export type Row = { id: number; name: string; color: number; points: number; gained?: number; imposter?: boolean }
@@ -47,13 +48,14 @@ const REASONS: Record<ReasonKey, string> = {
   word: "pogođena riječ",
 }
 
-type ReportProps = { players: { name: string; color: number }[]; imposters: number[]; ballots: Ballot[]; guessed: boolean | null }
+/** `points` is what each reason was worth; the defaults when not given. */
+type ReportProps = { players: { name: string; color: number }[]; imposters: number[]; ballots: Ballot[]; guessed: boolean | null; points?: ImposterPoints }
 
 /** This round's points with a reason for each, and every vote. */
-export function RoundReport({ players, imposters, ballots, guessed }: ReportProps) {
+export function RoundReport({ players, imposters, ballots, guessed, points: table }: ReportProps) {
   // A round carried over from an earlier version has no votes to explain.
   if (ballots.some((b) => !b.votes.length)) return null
-  const { reasons, points } = scoreRound({ players: players.length, imposters, ballots, guessed })
+  const { reasons, points } = scoreRound({ players: players.length, imposters, ballots, guessed }, table)
   const name = (seat: number) => players[seat].name
   const order = players.map((_, i) => i).sort((a, b) => points[b] - points[a])
   return (
@@ -130,7 +132,7 @@ export function BoardScreen({ game, round, dispatch, error, busy, onNextRound, o
             />
           )}
           {!round.skipped ? (
-            <RoundReport players={players} imposters={round.imposters} ballots={round.ballots} guessed={round.guessed} />
+            <RoundReport players={players} imposters={round.imposters} ballots={round.ballots} guessed={round.guessed} points={game.points} />
           ) : (
             round.ballots.length > 0 && <VotesReport players={players} ballots={round.ballots} />
           )}

@@ -63,7 +63,7 @@ class Table:
         host = Phone(f"{prefix}0")
         state = host.do(body={"name": host.name})
         table = cls([host], state["code"])
-        host.do("settings", {"imposters": 1, "hints_on": True, "categories": [category.pk]})
+        host.do("settings", {"settings": {"imposters": 1, "hints": True}, "categories": [category.pk]})
         for i in range(1, size):
             table.seat(Phone(f"{prefix}{i}"))
         return table
@@ -91,8 +91,14 @@ class Table:
     def key(self) -> str:
         return self.room().live["key"]
 
-    def settings(self, category: Category, *, imposters: int = 1, hints_on: bool = True) -> None:
-        self.host.do("settings", {"imposters": imposters, "hints_on": hints_on, "categories": [category.pk]})
+    def room_live_update(self, **changes: Any) -> None:
+        room = self.room()
+        room.live.update(changes)
+        room.save(update_fields=["live"])
+
+    def settings(self, category: Category, *, imposters: int = 1, hints: bool = True, **more: Any) -> None:
+        body = {"settings": {"imposters": imposters, "hints": hints, **more}, "categories": [category.pk]}
+        self.host.do("settings", body)
 
     def start(self, after: str | None = None) -> Any:
         return self.host.do("start", {"after": after})

@@ -4,6 +4,7 @@ import {
   BarChart3,
   Dices,
   Gamepad2,
+  History,
   House,
   KeyRound,
   Layers,
@@ -35,7 +36,13 @@ type Item = { href: string; label: string; icon: LucideIcon; badge?: "hints" | "
 type Group = { title: string; game?: GameId; items: Item[] }
 
 export const NAV: Group[] = [
-  { title: "Pregled", items: [{ href: "/admin", label: "Nadzorna ploča", icon: BarChart3, exact: true }] },
+  {
+    title: "Pregled",
+    items: [
+      { href: "/admin", label: "Nadzorna ploča", icon: BarChart3, exact: true },
+      { href: "/admin/igre", label: "Igre", icon: Gamepad2 },
+    ],
+  },
   {
     title: "Riječi",
     items: [
@@ -49,7 +56,7 @@ export const NAV: Group[] = [
     items: [
       { href: "/admin/uljez/tragovi", label: "Tragovi na čekanju", icon: Sparkles, badge: "hints" },
       { href: "/admin/uljez/ocjene", label: "Ocjene riječi", icon: ThumbsUp },
-      { href: "/admin/uljez/igre", label: "Spremljene igre", icon: Gamepad2 },
+      { href: "/admin/igre?game=imposter", label: "Spremljene igre", icon: History },
       { href: "/admin/uljez/sobe", label: "Online sobe", icon: Radio },
     ],
   },
@@ -59,6 +66,7 @@ export const NAV: Group[] = [
     items: [
       { href: "/admin/pogadjaj/zabranjene", label: "Zabranjene na čekanju", icon: ListChecks, badge: "forbidden" },
       { href: "/admin/rijeci?missing=forbidden", label: "Riječi bez zabranjenih", icon: MessageSquareWarning },
+      { href: "/admin/igre?game=guess", label: "Odigrane igre", icon: History },
     ],
   },
   {
@@ -67,6 +75,7 @@ export const NAV: Group[] = [
     items: [
       { href: "/admin/sveta-trojka/kartice", label: "Kartice", icon: Layers },
       { href: "/admin/sveta-trojka", label: "Izvlačenja", icon: Dices, exact: true },
+      { href: "/admin/igre?game=trio", label: "Odigrane igre", icon: History },
     ],
   },
   {
